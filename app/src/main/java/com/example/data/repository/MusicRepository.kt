@@ -932,7 +932,8 @@ class MusicRepository(
                     remoteSongs = songsResult.first,
                     isCompleteSync = songsResult.second,
                     remoteFavorites = favoritesDeferred.await()?.let { favoriteResponse ->
-                        val catalogue = songsResult.first ?: emptyList()
+                        val catalogue = songsResult.first ?: return@let null
+                        if (!songsResult.second) return@let null
                         catalogue.filter { song -> song.id.toLongOrNull() in favoriteResponse.songIds }
                     },
                     remoteAlbums = albumsDeferred.await(),
