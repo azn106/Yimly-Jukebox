@@ -82,7 +82,7 @@ data class Song(
             if (!explicitAudioUrl.isNullOrBlank()) return explicitAudioUrl
             return effectiveMainAudioPath?.let {
                 if (it.startsWith("http")) it else "${ServerUrlConfig.activeServerUrl}$it"
-            } ?: "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?type=main"
+            } ?: "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?variant=original"
         }
 
     val directInstrumentalAudioUrl: String?
@@ -94,7 +94,7 @@ data class Song(
                 return if (path.startsWith("http")) path else "${ServerUrlConfig.activeServerUrl}$path"
             }
             if (hasInstrumentalEffective) {
-                return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?type=instrumental"
+                return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?variant=instrumental"
             }
             return null
         }
