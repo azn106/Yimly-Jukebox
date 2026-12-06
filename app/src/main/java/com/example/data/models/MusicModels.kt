@@ -324,3 +324,10 @@ data class PlaylistDetailResponse(
 
 @JsonClass(generateAdapter = true)
 data class FavoritesResponse(@Json(name = "songIds") val songIds: List<Long>)
+
+
+@JsonClass(generateAdapter = true)
+data class SongPageResponse(
+    @Json(name = "items") val items: List<Song>,
+    @Json(name = "total") val total: Int
+)
