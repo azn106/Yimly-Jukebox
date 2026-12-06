@@ -11,7 +11,10 @@ data class Song(
     @Json(name = "artist") val artist: String = "",
     @Json(name = "album") val album: String = "",
     @Json(name = "duration") val durationSeconds: Long = 0L,
-    @Json(name = "artwork_url") val explicitArtworkUrl: String? = null,
+    @Json(name = "artworkUrl") val explicitArtworkUrl: String? = null,
+    @Json(name = "artwork_url") val legacyArtworkUrl: String? = null,
+    @Json(name = "artistArtworkUrl") val artistArtworkUrl: String? = null,
+    @Json(name = "albumArtworkUrl") val albumArtworkUrl: String? = null,
     @Json(name = "audio_url") val explicitAudioUrl: String? = null,
     @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "albumArtworkPath") val albumArtworkPath: String? = null,
@@ -45,12 +48,16 @@ data class Song(
     @Json(name = "hasArtwork") val hasArtwork: Boolean = false,
     @Json(name = "lyrics") val lyricsText: String? = null,
     @Json(name = "is_favorite") val isFavorite: Boolean = false,
+    @Json(name = "lrcOffsetMs") val lrcOffsetMs: Long? = null,
+    @Json(name = "elrcOffsetMs") val elrcOffsetMs: Long? = null,
+    @Json(name = "createdAt") val createdAt: String? = null,
     @Json(name = "lyricOffset") val lyricOffset: Long? = null,
     @Json(name = "added_at") val addedAt: Long = System.currentTimeMillis()
 ) {
     val artworkUrl: String?
         get() {
             if (!explicitArtworkUrl.isNullOrBlank()) return explicitArtworkUrl
+            if (!legacyArtworkUrl.isNullOrBlank()) return legacyArtworkUrl
             return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/artwork"
         }
 
@@ -156,7 +163,8 @@ data class Album(
     @Json(name = "id") val id: String,
     @Json(name = "title") val title: String,
     @Json(name = "artistName") val artist: String = "",
-    @Json(name = "artwork_url") val explicitArtworkUrl: String? = null,
+    @Json(name = "artworkUrl") val explicitArtworkUrl: String? = null,
+    @Json(name = "artwork_url") val legacyArtworkUrl: String? = null,
     @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "year") val year: Int? = null,
     @Json(name = "genre") val genre: String? = null,
