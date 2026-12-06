@@ -6,6 +6,10 @@ import com.example.data.models.Playlist
 import com.example.data.models.Album
 import com.example.data.models.Artist
 import com.example.data.datastore.ServerUrlConfig
+import com.example.data.db.toEntity
+import com.example.data.db.toSong
+import com.example.data.db.toAlbum
+import com.example.data.db.toArtist
 import org.junit.Test
 
 /**
@@ -83,6 +87,36 @@ class ExampleUnitTest {
         artworkPath = "Artist/artist.jpg"
       )
       assertEquals("https://yimly.robinhort.link/api/artists/8/artwork", artist.avatarUrl)
+    } finally {
+      ServerUrlConfig.activeServerUrl = previous
+    }
+  }
+
+  @Test
+  fun cachedArtworkRouteUsesTheCurrentServerAfterServerUrlChanges() {
+    val previous = ServerUrlConfig.activeServerUrl
+    try {
+      ServerUrlConfig.activeServerUrl = "https://old.example"
+      val songEntity = Song(
+        id = "42",
+        title = "Cached song",
+        explicitArtworkUrl = "/api/songs/42/artwork"
+      ).toEntity()
+      val albumEntity = Album(
+        id = "9",
+        title = "Cached album",
+        artworkPath = "cover-hash.jpg"
+      ).toEntity()
+      val artistEntity = Artist(
+        id = "8",
+        name = "Cached artist",
+        artworkPath = "Artist/artist.jpg"
+      ).toEntity()
+
+      ServerUrlConfig.activeServerUrl = "https://new.example"
+      assertEquals("https://new.example/api/songs/42/artwork", songEntity.toSong().artworkUrl)
+      assertEquals("https://new.example/api/albums/9/artwork", albumEntity.toAlbum().artworkUrl)
+      assertEquals("https://new.example/api/artists/8/artwork", artistEntity.toArtist().avatarUrl)
     } finally {
       ServerUrlConfig.activeServerUrl = previous
     }
