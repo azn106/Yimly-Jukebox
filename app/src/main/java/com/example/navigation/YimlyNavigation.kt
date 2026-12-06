@@ -48,6 +48,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -113,6 +114,7 @@ fun YimlyNavigation(
     val lyricsPositionMs by viewModel.lyricsPositionMs.collectAsState()
 
     val allSongs by viewModel.allSongs.collectAsState()
+    val pagedSongs = viewModel.pagedSongs.collectAsLazyPagingItems()
     val recentlyAdded by viewModel.recentlyAddedSongs.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayedSongs.collectAsState()
     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
@@ -459,6 +461,7 @@ fun YimlyNavigation(
                         HomeScreen(
                             userProfile = userProfile,
                             allSongs = allSongs,
+                            pagedSongs = pagedSongs,
                             recentlyPlayed = recentlyPlayed,
                             recentlyAdded = recentlyAdded,
                             favoriteSongs = favoriteSongs,
