@@ -120,8 +120,8 @@ fun YimlyNavigation(
     val recentlyAdded by viewModel.recentlyAddedSongs.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayedSongs.collectAsState()
     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
-    val albums by viewModel.allAlbums.collectAsState()
-    val artists by viewModel.allArtists.collectAsState()
+    val pagedAlbums = viewModel.pagedAlbums.collectAsLazyPagingItems()
+    val pagedArtists = viewModel.pagedArtists.collectAsLazyPagingItems()
     val playlists by viewModel.allPlaylists.collectAsState()
 
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -467,8 +467,8 @@ fun YimlyNavigation(
                             recentlyPlayed = recentlyPlayed,
                             recentlyAdded = recentlyAdded,
                             favoriteSongs = favoriteSongs,
-                            albums = albums,
-                            artists = artists,
+                            pagedAlbums = pagedAlbums,
+                            pagedArtists = pagedArtists,
                             playlists = playlists,
                             currentSong = playbackInfo.currentSong,
                             isPlaying = playbackInfo.isPlaying,
