@@ -829,46 +829,66 @@ class MusicRepository(
     }
 
     /**
-     * The server's GET /api/songs endpoint returns one complete JSON array.
-     * It does not implement page/limit pagination. Do not send page parameters
-     * or infer completeness from a page size: a truncated/empty response must
-     * never trigger stale-cache deletion.
+     * Fetch the complete Yimzo catalogue using its bounded limit/offset contract.
+     * A partial or inconsistent sequence is never treated as a complete sync,
+     * so an interrupted page fetch cannot cause cached songs to be deleted.
      */
     private suspend fun fetchAllRemoteSongs(): Pair<List<Song>?, Boolean> {
-        val response = try {
-            apiService.getSongs()
+        val collected = mutableListOf<Song>()
+        var offset = 0
+        var expectedTotal: Int? = null
+        val pageSize = 500
+
+        try {
+            do {
+                val page = apiService.getSongs(limit = pageSize, offset = offset)
+                if (expectedTotal == null) {
+                    expectedTotal = page.total
+                } else if (page.total != expectedTotal) {
+                    Log.w("MusicRepository", "Song catalogue total changed during pagination; preserving cached library.")
+                    return Pair(null, false)
+                }
+
+                if (page.items.isEmpty() && offset < (expectedTotal ?: 0)) {
+                    Log.w("MusicRepository", "Song catalogue returned an incomplete page at offset=$offset; preserving cached library.")
+                    return Pair(null, false)
+                }
+
+                collected.addAll(page.items)
+                offset += page.items.size
+
+                if (page.items.size < pageSize && offset < (expectedTotal ?: 0)) {
+                    Log.w("MusicRepository", "Song catalogue page ended before the reported total; preserving cached library.")
+                    return Pair(null, false)
+                }
+            } while (offset < (expectedTotal ?: 0))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
             if (e is retrofit2.HttpException && e.code() == 401) {
                 Log.w("MusicRepository", "Unauthorized song catalogue request (HTTP 401); preserving cached library.")
             } else {
-                Log.e("MusicRepository", "Failed to fetch song catalogue: ${e.message}", e)
+                Log.e("MusicRepository", "Failed to fetch complete song catalogue: ${e.message}", e)
             }
             return Pair(null, false)
         }
 
-        val songs = try {
-            response.items
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            Log.e("MusicRepository", "Invalid song catalogue response; preserving cached library: ${e.message}", e)
-            return Pair(null, false)
-        }
-
-        val uniqueSongs = songs
+        val total = expectedTotal ?: 0
+        val uniqueSongs = collected
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
             .distinctBy { it.id.trim() }
 
-        if (uniqueSongs.isEmpty()) {
-            Log.w("MusicRepository", "Song catalogue response was empty; treating sync as incomplete and preserving cached songs.")
-            return Pair(emptyList(), false)
+        if (total == 0 || uniqueSongs.size != total) {
+            Log.w(
+                "MusicRepository",
+                "Song catalogue sync incomplete: reported=$total received=${collected.size} unique=${uniqueSongs.size}; preserving cached library."
+            )
+            return Pair(if (total == 0) emptyList() else null, false)
         }
 
         Log.i(
             "MusicRepository",
-            "Fetched complete song catalogue response: received=${songs.size}, unique=${uniqueSongs.size}"
+            "Fetched complete song catalogue: reported=$total received=${collected.size} unique=${uniqueSongs.size}"
         )
         return Pair(uniqueSongs, true)
     }
