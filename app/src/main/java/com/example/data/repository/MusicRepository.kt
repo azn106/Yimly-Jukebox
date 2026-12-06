@@ -50,6 +50,23 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.ResponseBody
 
+internal fun selectLyricsContent(
+    lrc: String?,
+    elrc: String?,
+    mode: LyricsFormatMode
+): String? = when (mode) {
+    LyricsFormatMode.ELRC -> elrc?.takeIf { it.isNotBlank() } ?: lrc?.takeIf { it.isNotBlank() }
+    LyricsFormatMode.LRC -> {
+        val standard = lrc?.takeIf { it.isNotBlank() }
+        when {
+            standard != null && LyricsFormatUtils.hasWordTimingTags(standard) ->
+                LyricsFormatUtils.convertElrcToLrc(standard)
+            standard != null -> standard
+            else -> elrc?.takeIf { it.isNotBlank() }?.let(LyricsFormatUtils::convertElrcToLrc)
+        }
+    }
+}
+
 private data class SyncBatch(
     val remoteSongs: List<Song>?,
     val isCompleteSync: Boolean,
@@ -673,7 +690,6 @@ class MusicRepository(
         allowSongFallback: Boolean = true
     ): LyricsData = withContext(Dispatchers.IO) {
         val cleanSongId = song.id.trim()
-        val requestedFormat = formatMode.name
         val otherFormat = if (formatMode == LyricsFormatMode.ELRC) {
             LyricsFormatMode.LRC
         } else {
@@ -831,15 +847,6 @@ class MusicRepository(
         )
     }
 
-    internal fun selectLyricsContent(
-        lrc: String?,
-        elrc: String?,
-        mode: LyricsFormatMode
-    ): String? = when (mode) {
-        LyricsFormatMode.ELRC -> elrc?.takeIf { it.isNotBlank() } ?: lrc?.takeIf { it.isNotBlank() }
-        LyricsFormatMode.LRC -> lrc?.takeIf { it.isNotBlank() }
-            ?: elrc?.takeIf { it.isNotBlank() }?.let(LyricsFormatUtils::convertElrcToLrc)
-    }
 
     suspend fun getLyricsText(songId: String): String = withContext(Dispatchers.IO) {
         try {
