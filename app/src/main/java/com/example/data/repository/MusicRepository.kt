@@ -243,9 +243,21 @@ class MusicRepository(
         musicDao.getAllSongsList().map { it.toSong() }
     }
 
-    /** Search the repository's injected Room database for Android Auto library search. */
+    /** Search the authoritative server catalogue for Android Auto; Room is an offline fallback only. */
     suspend fun searchSongs(query: String): List<Song> = withContext(Dispatchers.IO) {
-        musicDao.searchSongs(query).map { it.toSong() }
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return@withContext emptyList()
+        try {
+            val remote = apiService.getSongs(query = cleanQuery, limit = 50).items
+                .filterNot { it.isInstrumentalTrack }
+            if (remote.isNotEmpty()) musicDao.upsertSongs(remote.map { it.toEntity() })
+            remote
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Android Auto remote search failed; using bounded local cache", error)
+            musicDao.searchSongs(cleanQuery).map { it.toSong() }.take(50)
+        }
     }
 
     val recentlyAddedSongs: Flow<List<Song>> = musicDao.getRecentlyAddedSongs().map { list -> list.map { it.toSong() }.filter { !it.isInstrumentalTrack } }
