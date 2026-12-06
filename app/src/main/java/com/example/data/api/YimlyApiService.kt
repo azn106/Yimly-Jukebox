@@ -40,43 +40,43 @@ interface YimlyApiService {
     // Songs
     @GET("api/songs")
     suspend fun getSongs(
-        @Query("q") query: String? = null,
-        @Query("page") page: Int? = null,
-        @Query("limit") limit: Int? = null
+        @Query("query") query: String? = null,
+        @Query("limit") limit: Int? = 500,
+        @Query("offset") offset: Int? = 0
     ): ResponseBody
 
     @GET("api/songs/{id}")
-    suspend fun getSongById(@Path("id") id: String): Song
+    suspend fun getSongById(@Path("id") id: String): com.example.data.models.SongResponse
 
     // Albums
     @GET("api/albums")
-    suspend fun getAlbums(): List<Album>
+    suspend fun getAlbums(): com.example.data.models.AlbumListResponse
 
     @GET("api/albums/{id}/songs")
     suspend fun getAlbumSongs(@Path("id") id: String): List<Song>
 
     // Artists
     @GET("api/artists")
-    suspend fun getArtists(): List<Artist>
+    suspend fun getArtists(): com.example.data.models.ArtistListResponse
 
     @GET("api/artists/{id}/songs")
     suspend fun getArtistSongs(@Path("id") id: String): List<Song>
 
     // Playlists
     @GET("api/playlists")
-    suspend fun getPlaylists(): List<Playlist>
+    suspend fun getPlaylists(): com.example.data.models.PlaylistListResponse
 
     @GET("api/playlists/{id}")
-    suspend fun getPlaylistById(@Path("id") id: String): Playlist
+    suspend fun getPlaylistById(@Path("id") id: String): com.example.data.models.PlaylistDetailResponse
 
     @GET("api/playlists/{id}/songs")
     suspend fun getPlaylistSongs(@Path("id") id: String): List<Song>
 
     @POST("api/playlists")
-    suspend fun createPlaylist(@Body request: CreatePlaylistRequest): Playlist
+    suspend fun createPlaylist(@Body request: CreatePlaylistRequest): com.example.data.models.PlaylistResponse
 
-    @PUT("api/playlists/{id}")
-    suspend fun updatePlaylist(@Path("id") id: String, @Body request: UpdatePlaylistRequest): Playlist
+    @retrofit2.http.PATCH("api/playlists/{id}")
+    suspend fun updatePlaylist(@Path("id") id: String, @Body request: UpdatePlaylistRequest): com.example.data.models.PlaylistResponse
 
     @POST("api/playlists/{id}/cover")
     suspend fun uploadPlaylistCover(
@@ -108,7 +108,7 @@ interface YimlyApiService {
 
     // Favorites
     @GET("api/favorites")
-    suspend fun getFavorites(): List<Song>
+    suspend fun getFavorites(): com.example.data.models.FavoritesResponse
 
     @POST("api/favorites/{songId}")
     suspend fun addFavorite(@Path("songId") songId: String): Map<String, Any>
