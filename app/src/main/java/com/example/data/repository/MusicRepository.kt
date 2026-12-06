@@ -73,7 +73,8 @@ class MusicRepository(
     private val apiService: YimlyApiService,
     private val coroutineScope: CoroutineScope,
     private val context: android.content.Context? = null,
-    private val preferencesManager: PreferencesManager? = null
+    private val preferencesManager: PreferencesManager? = null,
+    private val activeTokenProvider: (() -> String?)? = null
 ) {
 
     private val playlistLastSyncTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -249,7 +250,7 @@ class MusicRepository(
             return@withContext localSong
         }
         try {
-            val remoteSong = apiService.getSongById(trimmedId)
+            val remoteSong = apiService.getSongById(trimmedId).song
             musicDao.upsertSongs(listOf(remoteSong.toEntity()))
             remoteSong
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -298,8 +299,8 @@ class MusicRepository(
         val direct = song.directInstrumentalAudioUrl
         if (!direct.isNullOrBlank()) return@withContext direct
 
-        if (song.hasInstrumental) {
-            return@withContext "${ServerUrlConfig.activeServerUrl}/api/songs/${song.id}/audio?variant=instrumental"
+        if (song.hasInstrumentalEffective) {
+            return@withContext "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
         }
 
         val allSongsList = rawAllSongs.firstOrNull() ?: emptyList()
@@ -318,23 +319,18 @@ class MusicRepository(
 
     suspend fun resolvePlayableTrack(song: Song, wantInstrumental: Boolean): ResolvedTrack = withContext(Dispatchers.IO) {
         val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
-        val isDirectInst = song.isInstrumentalTrack
 
-        val normalUrl = if (isDirectInst) {
-            "$baseUrl/api/songs/${song.id}/audio?type=main"
-        } else {
-            song.audioUrl
-        }
-
-        val directInstUrl = song.directInstrumentalAudioUrl
-        val instUrl = if (!directInstUrl.isNullOrBlank()) {
-            directInstUrl
-        } else {
-            "$baseUrl/api/songs/${song.id}/audio?variant=instrumental"
-        }
-
-        val playableUrl = if (wantInstrumental) instUrl else normalUrl
-        Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental, playableUrl=$playableUrl")
+        // Yimzo accepts the authenticated user's bearer session on the audio
+        // endpoint. Keep credentials in the Authorization header (OkHttp interceptor),
+        // not in URLs, and avoid queue items expiring while waiting to play.
+        val numericId = song.id.toLongOrNull()
+            ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
+        val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=original"
+        val instUrl = if (song.hasInstrumentalEffective) {
+            "$baseUrl/api/songs/$numericId/audio?variant=instrumental"
+        } else null
+        val playableUrl = if (wantInstrumental && instUrl != null) instUrl else normalUrl
+        Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental")
 
         ResolvedTrack(
             song = song,
@@ -342,7 +338,7 @@ class MusicRepository(
             instrumentalUrl = instUrl,
             playableUrl = playableUrl,
             hasInstrumental = song.hasInstrumentalEffective,
-            isInstrumentalActive = wantInstrumental
+            isInstrumentalActive = wantInstrumental && instUrl != null
         )
     }
 
@@ -367,7 +363,7 @@ class MusicRepository(
             musicDao.updateFavorite(songId, newFav)
         } else {
             try {
-                val remoteSong = apiService.getSongById(songId)
+                val remoteSong = apiService.getSongById(songId).song
                 musicDao.upsertSong(remoteSong.toEntity().copy(isFavorite = newFav))
             } catch (_: Exception) {
                 musicDao.updateFavorite(songId, newFav)
@@ -382,7 +378,7 @@ class MusicRepository(
 
     suspend fun createPlaylist(name: String, description: String?, isPublic: Boolean = false): Playlist = withContext(Dispatchers.IO) {
         val request = CreatePlaylistRequest(name = name, description = description, isPublic = isPublic)
-        val remotePlaylist = apiService.createPlaylist(request)
+        val remotePlaylist = apiService.createPlaylist(request).playlist
         val freshPlaylist = remotePlaylist.copy(createdAt = System.currentTimeMillis().toString())
         musicDao.insertPlaylist(freshPlaylist.toEntity())
         freshPlaylist
@@ -391,7 +387,7 @@ class MusicRepository(
     suspend fun updatePlaylist(playlistId: String, name: String, description: String?, isPublic: Boolean? = null): Playlist = withContext(Dispatchers.IO) {
         val request = UpdatePlaylistRequest(name = name, description = description, isPublic = isPublic)
         val existingPlaylist = musicDao.getPlaylistById(playlistId)
-        val updatedPlaylist = apiService.updatePlaylist(playlistId, request)
+        val updatedPlaylist = apiService.updatePlaylist(playlistId, request).playlist
         val freshPlaylist = updatedPlaylist.copy(
             createdAt = existingPlaylist?.createdAt?.takeIf { it.isNotBlank() } ?: updatedPlaylist.createdAt
         )
@@ -444,14 +440,14 @@ class MusicRepository(
             musicDao.insertPlaylist(freshUploaded.toEntity())
         } else {
             // Only clear the local artwork after the server confirms the change.
-            val playlist = existingPlaylist?.toPlaylist() ?: apiService.getPlaylistById(playlistId)
+            val playlist = existingPlaylist?.toPlaylist() ?: apiService.getPlaylistById(playlistId).playlist
             val request = UpdatePlaylistRequest(
                 name = playlist.name,
                 description = playlist.description,
                 isPublic = playlist.isPublic,
                 coverUrl = null
             )
-            val updatedRemote = apiService.updatePlaylist(playlistId, request)
+            val updatedRemote = apiService.updatePlaylist(playlistId, request).playlist
             val freshRemote = updatedRemote.copy(
                 createdAt = existingPlaylist?.createdAt?.takeIf { it.isNotBlank() } ?: updatedRemote.createdAt
             )
@@ -461,7 +457,7 @@ class MusicRepository(
     }
 
     suspend fun addSongToPlaylist(playlistId: String, songId: String) = withContext(Dispatchers.IO) {
-        apiService.addSongToPlaylist(playlistId, AddPlaylistSongRequest(songId = songId))
+        apiService.addSongToPlaylist(playlistId, AddPlaylistSongRequest(songIds = listOf(songId.toLong())))
         val refreshResult = refreshPlaylistDetail(playlistId, force = true)
         if (refreshResult.isFailure) {
             Log.w(
@@ -489,22 +485,34 @@ class MusicRepository(
     }
 
     suspend fun sharePlaylist(playlistId: String, username: String, permission: String) = withContext(Dispatchers.IO) {
-        apiService.sharePlaylist(playlistId, SharePlaylistRequest(username = username, permission = permission))
+        // Yimzo shares playlists by user ID and has no per-collaborator permission levels.
+        @Suppress("UNUSED_VARIABLE")
+        val legacyPermission = permission
+        val target = apiService.lookupUser(username.trim()).user
+        val current = apiService.getPlaylistById(playlistId).sharedUserIds
+        val updatedIds = (current + target.id).distinct()
+        apiService.sharePlaylist(playlistId, SharePlaylistRequest(userIds = updatedIds))
+        refreshPlaylistDetail(playlistId, force = true)
     }
 
     suspend fun getCollaborators(playlistId: String): List<Collaborator> = withContext(Dispatchers.IO) {
-        apiService.getCollaborators(playlistId)
+        apiService.getPlaylistById(playlistId).sharedUsers.map { shared ->
+            Collaborator(
+                id = shared.id.toString(),
+                userId = shared.id.toString(),
+                username = shared.username,
+                permission = "view"
+            )
+        }
     }
 
     suspend fun revokeShare(playlistId: String, userId: String) = withContext(Dispatchers.IO) {
-        try {
-            apiService.revokeShare(playlistId, userId)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            Log.w("MusicRepository", "Primary playlist share revoke failed; trying collaborator removal", e)
-            apiService.removeCollaborator(playlistId, userId)
-        }
+        val targetId = userId.toLongOrNull()
+            ?: throw IllegalArgumentException("Collaborator ID must be numeric")
+        val current = apiService.getPlaylistById(playlistId).sharedUserIds
+        val updatedIds = current.filterNot { it == targetId }
+        apiService.sharePlaylist(playlistId, SharePlaylistRequest(userIds = updatedIds))
+        refreshPlaylistDetail(playlistId, force = true)
     }
 
     suspend fun refreshPlaylistDetail(playlistId: String, force: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
@@ -519,12 +527,9 @@ class MusicRepository(
         }
 
         try {
-            val remotePlaylist = apiService.getPlaylistById(trimmedId)
-            val songs = if (remotePlaylist.songs.isNotEmpty()) {
-                remotePlaylist.songs
-            } else {
-                apiService.getPlaylistSongs(trimmedId)
-            }
+            val detail = apiService.getPlaylistById(trimmedId)
+            val remotePlaylist = detail.playlist
+            val songs = detail.songs
 
             val localPl = musicDao.getPlaylistById(trimmedId)
             val finalCover = remotePlaylist.coverUrl
@@ -581,7 +586,7 @@ class MusicRepository(
         val remoteSearch: Flow<SearchResult?> = flow {
             emit(
                 try {
-                    withContext(Dispatchers.IO) { apiService.search(cleanQuery) }
+                    null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -678,8 +683,8 @@ class MusicRepository(
         // Fetch from API
         var rawRemote: String? = null
         try {
-            val responseBody = apiService.getLyrics(cleanSongId)
-            rawRemote = responseBody.string()
+            val response = apiService.getLyrics(cleanSongId)
+            rawRemote = if (formatMode == LyricsFormatMode.ELRC) response.elrc ?: response.lrc else response.lrc ?: response.elrc
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -745,8 +750,8 @@ class MusicRepository(
 
     suspend fun getLyricsText(songId: String): String = withContext(Dispatchers.IO) {
         try {
-            val responseBody = apiService.getLyrics(songId)
-            return@withContext responseBody.string()
+            val response = apiService.getLyrics(songId)
+            return@withContext response.lrc ?: response.elrc.orEmpty()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -757,24 +762,10 @@ class MusicRepository(
 
     suspend fun updateLyrics(songId: String, lrcText: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val body = okhttp3.RequestBody.create("text/plain; charset=utf-8".toMediaType(), lrcText)
-            try {
-                apiService.updateLyrics(songId, body)
-            } catch (e: HttpException) {
-                if (e.code() == 404 || e.code() == 405) {
-                    try {
-                        apiService.createLyrics(songId, body)
-                    } catch (e2: HttpException) {
-                        if (e2.code() == 404 || e2.code() == 405) {
-                            apiService.patchLyrics(songId, body)
-                        } else {
-                            throw e2
-                        }
-                    }
-                } else {
-                    throw e
-                }
-            }
+            apiService.saveLyrics(
+                songId,
+                com.example.data.models.SaveLyricsRequest(format = "lrc", content = lrcText)
+            )
             musicDao.deleteAllLyricResourcesForSong(songId.trim())
             Result.success(Unit)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -811,10 +802,10 @@ class MusicRepository(
         }
     }
 
-    suspend fun getLyricsOffset(songId: String): Long? = withContext(Dispatchers.IO) {
+    suspend fun getLyricsOffset(songId: String, format: String = "lrc"): Long? = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.getLyricsOffset(songId)
-            return@withContext response.lyricOffset
+            val response = apiService.getLyrics(songId)
+            if (format.equals("elrc", ignoreCase = true)) response.elrcOffsetMs else response.lrcOffsetMs
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -823,9 +814,12 @@ class MusicRepository(
         }
     }
 
-    suspend fun updateLyricsOffset(songId: String, offsetMs: Long): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updateLyricsOffset(songId: String, offsetMs: Long, format: String = "lrc"): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            apiService.updateLyricsOffset(songId, com.example.data.models.UpdateLyricsOffsetRequest(offsetMs))
+            apiService.updateLyricsOffset(
+                songId,
+                com.example.data.models.UpdateLyricsOffsetRequest(format = format.lowercase(), offsetMs = offsetMs)
+            )
             musicDao.updateSongLyricOffset(songId.trim(), offsetMs)
             Result.success(Unit)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -836,51 +830,74 @@ class MusicRepository(
     }
 
     /**
-     * The server's GET /api/songs endpoint returns one complete JSON array.
-     * It does not implement page/limit pagination. Do not send page parameters
-     * or infer completeness from a page size: a truncated/empty response must
-     * never trigger stale-cache deletion.
+     * Fetch the complete Yimzo catalogue using its bounded limit/offset contract.
+     * A partial or inconsistent sequence is never treated as a complete sync,
+     * so an interrupted page fetch cannot cause cached songs to be deleted.
      */
     private suspend fun fetchAllRemoteSongs(): Pair<List<Song>?, Boolean> {
-        val response = try {
-            apiService.getSongs()
+        val collected = mutableListOf<Song>()
+        var offset = 0
+        var expectedTotal: Int? = null
+        val pageSize = 500
+
+        try {
+            do {
+                val page = apiService.getSongs(limit = pageSize, offset = offset)
+                if (expectedTotal == null) {
+                    expectedTotal = page.total
+                } else if (page.total != expectedTotal) {
+                    Log.w("MusicRepository", "Song catalogue total changed during pagination; preserving cached library.")
+                    return Pair(null, false)
+                }
+
+                if (page.items.isEmpty() && offset < (expectedTotal ?: 0)) {
+                    Log.w("MusicRepository", "Song catalogue returned an incomplete page at offset=$offset; preserving cached library.")
+                    return Pair(null, false)
+                }
+
+                collected.addAll(page.items)
+                offset += page.items.size
+
+                if (page.items.size < pageSize && offset < (expectedTotal ?: 0)) {
+                    Log.w("MusicRepository", "Song catalogue page ended before the reported total; preserving cached library.")
+                    return Pair(null, false)
+                }
+            } while (offset < (expectedTotal ?: 0))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
             if (e is retrofit2.HttpException && e.code() == 401) {
                 Log.w("MusicRepository", "Unauthorized song catalogue request (HTTP 401); preserving cached library.")
             } else {
-                Log.e("MusicRepository", "Failed to fetch song catalogue: ${e.message}", e)
+                Log.e("MusicRepository", "Failed to fetch complete song catalogue: ${e.message}", e)
             }
             return Pair(null, false)
         }
 
-        val songs = try {
-            parseSongPage(response)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            Log.e("MusicRepository", "Invalid song catalogue response; preserving cached library: ${e.message}", e)
-            return Pair(null, false)
-        }
-
-        val uniqueSongs = songs
+        val total = expectedTotal ?: 0
+        val uniqueSongs = collected
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
             .distinctBy { it.id.trim() }
 
-        if (uniqueSongs.isEmpty()) {
-            Log.w("MusicRepository", "Song catalogue response was empty; treating sync as incomplete and preserving cached songs.")
-            return Pair(emptyList(), false)
+        if (total == 0 || uniqueSongs.size != total) {
+            Log.w(
+                "MusicRepository",
+                "Song catalogue sync incomplete: reported=$total received=${collected.size} unique=${uniqueSongs.size}; preserving cached library."
+            )
+            return Pair(if (total == 0) emptyList() else null, false)
         }
 
         Log.i(
             "MusicRepository",
-            "Fetched complete song catalogue response: received=${songs.size}, unique=${uniqueSongs.size}"
+            "Fetched complete song catalogue: reported=$total received=${collected.size} unique=${uniqueSongs.size}"
         )
         return Pair(uniqueSongs, true)
     }
     suspend fun syncWithBackend(): Result<Unit> = withContext(Dispatchers.IO) {
-        val token = preferencesManager?.authTokenFlow?.firstOrNull()
+        // Remember-Me-off sessions live only in AuthRepository's in-memory state.
+        // Resolve the active token through the same provider used by OkHttp.
+        val token = activeTokenProvider?.invoke()?.takeIf { it.isNotBlank() }
+            ?: preferencesManager?.authTokenFlow?.firstOrNull()?.takeIf { it.isNotBlank() }
         if (preferencesManager != null && token.isNullOrBlank()) {
             Log.i("MusicRepository", "Skipping backend sync because user is not authenticated.")
             return@withContext Result.success(Unit)
@@ -901,7 +918,7 @@ class MusicRepository(
                 }
                 val albumsDeferred = async {
                     try {
-                        apiService.getAlbums()
+                        apiService.getAlbums().albums
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (e: Exception) {
@@ -911,7 +928,7 @@ class MusicRepository(
                 }
                 val artistsDeferred = async {
                     try {
-                        apiService.getArtists()
+                        apiService.getArtists().artists
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (e: Exception) {
@@ -921,7 +938,7 @@ class MusicRepository(
                 }
                 val playlistsDeferred = async {
                     try {
-                        apiService.getPlaylists()
+                        apiService.getPlaylists().playlists
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (e: Exception) {
@@ -934,7 +951,11 @@ class MusicRepository(
                 SyncBatch(
                     remoteSongs = songsResult.first,
                     isCompleteSync = songsResult.second,
-                    remoteFavorites = favoritesDeferred.await(),
+                    remoteFavorites = favoritesDeferred.await()?.let { favoriteResponse ->
+                        val catalogue = songsResult.first ?: return@let null
+                        if (!songsResult.second) return@let null
+                        catalogue.filter { song -> song.id.toLongOrNull() in favoriteResponse.songIds }
+                    },
                     remoteAlbums = albumsDeferred.await(),
                     remoteArtists = artistsDeferred.await(),
                     remotePlaylists = playlistsDeferred.await()
@@ -1019,7 +1040,7 @@ class MusicRepository(
                         markPlaylistSynced(pl.id.trim())
                     } else {
                         try {
-                            val plSongs = apiService.getPlaylistSongs(pl.id.trim())
+                            val plSongs = apiService.getPlaylistById(pl.id.trim()).songs
                             musicDao.safeSyncPlaylistSongs(pl.id.trim(), plSongs.map { it.toEntity() })
                             markPlaylistSynced(pl.id.trim())
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {

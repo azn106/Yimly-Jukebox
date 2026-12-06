@@ -49,7 +49,8 @@ class YimlyApplication : Application(), ImageLoaderFactory {
             apiService = networkModule.apiService,
             coroutineScope = applicationScope,
             context = this,
-            preferencesManager = preferencesManager
+            preferencesManager = preferencesManager,
+            activeTokenProvider = { authRepository.getActiveTokenSync() }
         )
     }
 
@@ -68,7 +69,8 @@ class YimlyApplication : Application(), ImageLoaderFactory {
             musicRepository = musicRepository,
             preferencesManager = preferencesManager,
             snapshotRepository = com.example.playback.PlaybackSnapshotRepository(preferencesManager),
-            coroutineScope = applicationScope
+            coroutineScope = applicationScope,
+            sharedNetworkModule = networkModule
         )
     }
 
