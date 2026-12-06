@@ -49,7 +49,8 @@ class YimlyApplication : Application(), ImageLoaderFactory {
             apiService = networkModule.apiService,
             coroutineScope = applicationScope,
             context = this,
-            preferencesManager = preferencesManager
+            preferencesManager = preferencesManager,
+            activeTokenProvider = { authRepository.getActiveTokenSync() }
         )
     }
 
