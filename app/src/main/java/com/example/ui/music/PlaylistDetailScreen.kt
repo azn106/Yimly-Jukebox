@@ -494,7 +494,6 @@ fun PlaylistDetailScreen(
     // Share Playlist & Collaborators Dialog
     if (showShareDialog && onSharePlaylist != null) {
         var targetUsername by remember { mutableStateOf("") }
-        var selectedPermission by remember { mutableStateOf("view") }
         var collaborators by remember { mutableStateOf<List<Collaborator>>(emptyList()) }
 
         LaunchedEffect(playlist.id) {
@@ -528,32 +527,16 @@ fun PlaylistDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = selectedPermission == "view",
-                                onClick = { selectedPermission = "view" },
-                                colors = RadioButtonDefaults.colors(selectedColor = YimlyPink)
-                            )
-                            Text("View Only", color = TextPrimaryDark, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = selectedPermission == "edit",
-                                onClick = { selectedPermission = "edit" },
-                                colors = RadioButtonDefaults.colors(selectedColor = YimlyPink)
-                            )
-                            Text("Can Edit", color = TextPrimaryDark, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+                    Text(
+                        "Shared users can view this playlist. Editing permissions are not supported yet.",
+                        color = TextSecondaryDark,
+                        style = MaterialTheme.typography.bodySmall
+                    )
 
                     Button(
                         onClick = {
                             if (targetUsername.isNotBlank()) {
-                                onSharePlaylist(targetUsername.trim(), selectedPermission)
+                                onSharePlaylist(targetUsername.trim(), "shared")
                                 targetUsername = ""
                                 onGetCollaborators?.invoke { list -> collaborators = list }
                             }
