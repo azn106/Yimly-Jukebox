@@ -17,6 +17,11 @@ data class LoginResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class AuthMeResponse(
+    @Json(name = "user") val user: UserProfile
+)
+
+@JsonClass(generateAdapter = true)
 data class UserProfile(
     @Json(name = "id") val id: String,
     @Json(name = "username") val username: String,

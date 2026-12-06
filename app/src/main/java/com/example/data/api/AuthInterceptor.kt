@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -74,17 +75,15 @@ class AuthInterceptor(
 
         val response = chain.proceed(requestBuilder.build())
 
-        // If this was a login or auth request and set cookies, extract yimsta_token
+        // Yimzo returns the session as an HttpOnly cookie rather than a JSON token.
+        // Native OkHttp can read Set-Cookie response headers; parse the cookie instead
+        // of splitting the header manually so cookie attributes and encoded values are handled.
         if (originalUrl.encodedPath.contains("/api/auth/login", ignoreCase = true) && response.isSuccessful) {
-            val setCookies = response.headers("Set-Cookie")
-            for (cookie in setCookies) {
-                if (cookie.contains("yimsta_token=")) {
-                    val extracted = cookie.substringAfter("yimsta_token=").substringBefore(";")
-                    if (extracted.isNotBlank()) {
-                        AuthTokenHolder.token = extracted
-                    }
-                }
-            }
+            response.headers("Set-Cookie")
+                .asSequence()
+                .mapNotNull { Cookie.parse(response.request.url, it) }
+                .firstOrNull { it.name == "yimsta_token" && it.value.isNotBlank() }
+                ?.let { AuthTokenHolder.token = it.value }
         }
 
         return response
