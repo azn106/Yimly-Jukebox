@@ -180,17 +180,36 @@ class MainViewModel(
 
     // Search
     val searchQuery = MutableStateFlow("")
-    val searchResult: StateFlow<SearchResult> = searchQuery
+    private val typedSearchResult = searchQuery
         .debounce(200)
         .distinctUntilChanged()
         .flatMapLatest { q ->
-            if (q.isBlank()) {
-                flowOf(SearchResult())
-            } else {
-                musicRepository.searchFlow(q)
-            }
+            if (q.isBlank()) flowOf(SearchResult()) else musicRepository.searchFlow(q)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, SearchResult())
+    private val submittedSearchResult = MutableStateFlow<Pair<String, SearchResult>?>(null)
+    val searchResult: StateFlow<SearchResult> = combine(
+        typedSearchResult,
+        submittedSearchResult,
+        searchQuery
+    ) { typed, submitted, query ->
+        if (submitted?.first == query.trim()) submitted.second else typed
+    }.stateIn(viewModelScope, SharingStarted.Lazily, SearchResult())
+
+    fun submitFullSearch(query: String) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return
+        viewModelScope.launch {
+            try {
+                submittedSearchResult.value = cleanQuery to musicRepository.searchFull(cleanQuery)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("MainViewModel", "Full catalogue search failed", error)
+                _uiMessage.value = "Search failed: ${error.message ?: "Unable to search the catalogue"}"
+            }
+        }
+    }
 
     // Downloader State
     private val downloadingTrackKeys = mutableSetOf<String>()
