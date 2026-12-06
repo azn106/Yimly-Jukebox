@@ -94,7 +94,6 @@ import com.example.ui.theme.YimlyPinkGlow
 fun SearchScreen(
     searchQuery: String,
     onQueryChange: (String) -> Unit,
-    onSearchSubmit: (String) -> Unit = {},
     searchResult: SearchResult,
     currentSong: Song?,
     isPlaying: Boolean,
@@ -112,6 +111,7 @@ fun SearchScreen(
     onAddExternalSongToPlaylist: (ExternalTrack) -> Unit = {},
     downloadProgressMap: Map<String, Int> = emptyMap(),
     downloadStatusMap: Map<String, String> = emptyMap(),
+    onSearchSubmit: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Songs, 2 = Artists, 3 = Albums, 4 = Playlists
