@@ -260,7 +260,19 @@ class MusicRepository(
         }
     }
 
-    val recentlyAddedSongs: Flow<List<Song>> = musicDao.getRecentlyAddedSongs().map { list -> list.map { it.toSong() }.filter { !it.isInstrumentalTrack } }
+    val recentlyAddedSongs: Flow<List<Song>> = flow {
+        try {
+            val remote = apiService.getSongs(sort = "recent", order = "desc", limit = 20).items
+                .filterNot { it.isInstrumentalTrack }
+            if (remote.isNotEmpty()) musicDao.upsertSongs(remote.map { it.toEntity() })
+            emit(remote)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote recently-added feed failed; using local cache", error)
+            emit(musicDao.getRecentlyAddedSongs().firstOrNull().orEmpty().map { it.toSong() }.filterNot { it.isInstrumentalTrack })
+        }
+    }
 
     val favoriteSongs: Flow<List<Song>> = musicDao.getFavoriteSongs().map { list -> list.map { it.toSong() }.filter { !it.isInstrumentalTrack } }
 
