@@ -35,17 +35,6 @@ data class UserProfile(
         get() = role.equals("administrator", ignoreCase = true) || role.equals("admin", ignoreCase = true) || rawIsAdmin
 }
 
-@JsonClass(generateAdapter = true)
-data class UserLookupResponse(
-    @Json(name = "user") val user: UserLookup
-)
-
-@JsonClass(generateAdapter = true)
-data class UserLookup(
-    @Json(name = "id") val id: Long,
-    @Json(name = "username") val username: String
-)
-
 sealed class AuthState {
     data object Authenticating : AuthState()
     data class Authenticated(val user: UserProfile, val token: String) : AuthState()
