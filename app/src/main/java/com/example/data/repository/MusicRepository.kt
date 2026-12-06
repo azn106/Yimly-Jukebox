@@ -321,7 +321,7 @@ class MusicRepository(
         val isDirectInst = song.isInstrumentalTrack
 
         val normalUrl = if (isDirectInst) {
-            "$baseUrl/api/songs/${song.id}/audio?type=main"
+            "$baseUrl/api/songs/${song.id}/audio?variant=original"
         } else {
             song.audioUrl
         }
