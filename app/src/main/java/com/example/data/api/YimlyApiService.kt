@@ -32,7 +32,7 @@ interface YimlyApiService {
     suspend fun login(@Body request: LoginRequest): LoginResponse
 
     @GET("api/auth/me")
-    suspend fun getProfile(): UserProfile
+    suspend fun getProfile(): com.example.data.models.AuthMeResponse
 
     @POST("api/auth/logout")
     suspend fun logout(): Map<String, Any>
