@@ -77,3 +77,7 @@ data class QueueState(
     val pendingAdds: List<PendingQueueAdd> = emptyList(),
     val revision: Long = 0L
 )
+
+/** Preserve a catalogue entry's instrumental variant when it is first played. */
+internal fun resolveInitialInstrumentalMode(song: com.example.data.models.Song, requestedInstrumental: Boolean): Boolean =
+    requestedInstrumental || song.isInstrumentalTrack
