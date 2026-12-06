@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.api.YimlyApiService
+import com.example.data.datastore.AuthTokenHolder
 import com.example.data.datastore.PreferencesManager
 import com.example.data.models.AuthState
 import com.example.data.models.LoginRequest
@@ -81,15 +82,23 @@ class AuthRepository(
         }
     }
 
+    /**
+     * Synchronous token lookup for OkHttp's request interceptor.
+     * Persisted sessions are mirrored into AuthTokenHolder by PreferencesManager;
+     * non-persistent sessions are supplied directly from the in-memory session.
+     */
+    fun getActiveTokenSync(): String? {
+        return _inMemorySession.value?.token?.takeIf { it.isNotBlank() }
+            ?: AuthTokenHolder.token?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun getActiveToken(): String? {
-        val inMemToken = _inMemorySession.value?.token
-        if (!inMemToken.isNullOrBlank()) return inMemToken
-        return preferencesManager.authTokenFlow.firstOrNull()
+        return getActiveTokenSync() ?: preferencesManager.authTokenFlow.firstOrNull()
     }
 
     private suspend fun validatePersistedSession(token: String) {
         try {
-            val profile = apiService.getProfile()
+            val profile = apiService.getProfile().user
             preferencesManager.saveAuthSession(
                 token = token,
                 userId = profile.id,
@@ -122,7 +131,9 @@ class AuthRepository(
         try {
             val response = apiService.login(LoginRequest(username = username.trim(), password = password))
             val user = response.user
-            val token = response.token ?: com.example.data.datastore.AuthTokenHolder.token ?: ""
+            val token = response.token?.takeIf { it.isNotBlank() }
+                ?: AuthTokenHolder.token?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("The server did not provide a valid sign-in session. Please try again.")
 
             if (rememberMe) {
                 preferencesManager.saveAuthSession(
@@ -175,12 +186,13 @@ class AuthRepository(
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
-        _inMemorySession.value = null
+        // Keep the active in-memory token available while the logout request is sent.
         try {
             apiService.logout()
         } catch (_: Exception) {
-            // Ignore network errors during logout
+            // Always clear the local session even if the server cannot be reached.
         }
+        _inMemorySession.value = null
         preferencesManager.clearAuthSession()
     }
 }
