@@ -343,3 +343,26 @@ data class StreamTicketResponse(
     @Json(name = "expiresAt") val expiresAt: String,
     @Json(name = "songId") val songId: Long
 )
+
+
+@JsonClass(generateAdapter = true)
+data class LyricsResponse(
+    @Json(name = "songId") val songId: Long,
+    @Json(name = "lrc") val lrc: String? = null,
+    @Json(name = "elrc") val elrc: String? = null,
+    @Json(name = "lrcOffsetMs") val lrcOffsetMs: Long = 0L,
+    @Json(name = "elrcOffsetMs") val elrcOffsetMs: Long = 0L,
+    @Json(name = "source") val source: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateLyricsOffsetRequest(
+    @Json(name = "format") val format: String,
+    @Json(name = "offsetMs") val offsetMs: Long
+)
+
+@JsonClass(generateAdapter = true)
+data class SaveLyricsRequest(
+    @Json(name = "format") val format: String,
+    @Json(name = "content") val content: String
+)
