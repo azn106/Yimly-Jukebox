@@ -105,14 +105,8 @@ interface YimlyApiService {
     @POST("api/playlists/{id}/share")
     suspend fun sharePlaylist(@Path("id") id: String, @Body request: SharePlaylistRequest): Map<String, Any>
 
-    @GET("api/playlists/{id}/collaborators")
-    suspend fun getCollaborators(@Path("id") id: String): List<Collaborator>
-
-    @DELETE("api/playlists/{id}/collaborators/{userId}")
-    suspend fun removeCollaborator(@Path("id") playlistId: String, @Path("userId") userId: String): Map<String, Any>
-
-    @DELETE("api/playlists/{id}/share/{userId}")
-    suspend fun revokeShare(@Path("id") playlistId: String, @Path("userId") userId: String): Map<String, Any>
+    @GET("api/users/lookup")
+    suspend fun lookupUser(@Query("username") username: String): UserLookupResponse
 
     // Favorites
     @GET("api/favorites")
