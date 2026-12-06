@@ -489,6 +489,7 @@ fun YimlyNavigation(
                     composable(Screen.Music.route) {
                         MusicLibraryScreen(
                             allSongs = allSongs,
+                            pagedSongs = pagedSongs,
                             albums = albums,
                             artists = artists,
                             playlists = playlists,
