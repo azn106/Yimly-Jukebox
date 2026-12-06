@@ -853,7 +853,7 @@ class MusicRepository(
         }
 
         val songs = try {
-            parseSongPage(response)
+            response.items
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -931,7 +931,10 @@ class MusicRepository(
                 SyncBatch(
                     remoteSongs = songsResult.first,
                     isCompleteSync = songsResult.second,
-                    remoteFavorites = favoritesDeferred.await(),
+                    remoteFavorites = favoritesDeferred.await()?.let { favoriteResponse ->
+                        val catalogue = songsResult.first ?: emptyList()
+                        catalogue.filter { song -> song.id.toLongOrNull() in favoriteResponse.songIds }
+                    },
                     remoteAlbums = albumsDeferred.await(),
                     remoteArtists = artistsDeferred.await(),
                     remotePlaylists = playlistsDeferred.await()
