@@ -50,6 +50,7 @@ interface YimlyApiService {
         @Query("limit") limit: Int = 20,
         @Query("cursor") cursor: String? = null,
         @Query("startsWith") startsWith: String? = null,
+        @Query("favoritesOnly") favoritesOnly: Boolean? = null,
         @Query("offset") offset: Int? = null
     ): com.example.data.models.SongPageResponse
 
