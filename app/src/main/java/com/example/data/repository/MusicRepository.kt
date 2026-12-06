@@ -311,6 +311,38 @@ class MusicRepository(
         }
     }
 
+    /** Album detail uses an ID-scoped server query; it never depends on a locally synced catalogue. */
+    fun getSongsByAlbumId(albumId: String): Flow<List<Song>> = flow {
+        val numericId = albumId.toLongOrNull() ?: return@flow
+        try {
+            val songs = apiService.getAlbumSongs(albumId = numericId, limit = 500).items
+                .filterNot { it.isInstrumentalTrack }
+            if (songs.isNotEmpty()) musicDao.upsertSongs(songs.map { it.toEntity() })
+            emit(songs)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote album tracks failed for $albumId", error)
+            emit(emptyList())
+        }
+    }
+
+    /** Artist detail is scoped on the backend and independent of local catalogue contents. */
+    fun getSongsByArtistId(artistId: String): Flow<List<Song>> = flow {
+        val numericId = artistId.toLongOrNull() ?: return@flow
+        try {
+            val songs = apiService.getArtistSongs(artistId = numericId, limit = 500).items
+                .filterNot { it.isInstrumentalTrack }
+            if (songs.isNotEmpty()) musicDao.upsertSongs(songs.map { it.toEntity() })
+            emit(songs)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote artist tracks failed for $artistId", error)
+            emit(emptyList())
+        }
+    }
+
     fun getSongsByAlbum(albumTitle: String): Flow<List<Song>> {
         val cleanAlbum = albumTitle.trim()
         return allSongs.map { songs ->
