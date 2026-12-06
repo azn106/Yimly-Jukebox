@@ -486,22 +486,34 @@ class MusicRepository(
     }
 
     suspend fun sharePlaylist(playlistId: String, username: String, permission: String) = withContext(Dispatchers.IO) {
-        apiService.sharePlaylist(playlistId, SharePlaylistRequest(username = username, permission = permission))
+        // Yimzo shares playlists by user ID and has no per-collaborator permission levels.
+        @Suppress("UNUSED_VARIABLE")
+        val legacyPermission = permission
+        val target = apiService.lookupUser(username.trim()).user
+        val current = apiService.getPlaylistById(playlistId).sharedUserIds
+        val updatedIds = (current + target.id).distinct()
+        apiService.sharePlaylist(playlistId, SharePlaylistRequest(userIds = updatedIds))
+        refreshPlaylistDetail(playlistId, force = true)
     }
 
     suspend fun getCollaborators(playlistId: String): List<Collaborator> = withContext(Dispatchers.IO) {
-        apiService.getCollaborators(playlistId)
+        apiService.getPlaylistById(playlistId).sharedUsers.map { shared ->
+            Collaborator(
+                id = shared.id.toString(),
+                userId = shared.id.toString(),
+                username = shared.username,
+                permission = "shared"
+            )
+        }
     }
 
     suspend fun revokeShare(playlistId: String, userId: String) = withContext(Dispatchers.IO) {
-        try {
-            apiService.revokeShare(playlistId, userId)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            Log.w("MusicRepository", "Primary playlist share revoke failed; trying collaborator removal", e)
-            apiService.removeCollaborator(playlistId, userId)
-        }
+        val targetId = userId.toLongOrNull()
+            ?: throw IllegalArgumentException("Collaborator ID must be numeric")
+        val current = apiService.getPlaylistById(playlistId).sharedUserIds
+        val updatedIds = current.filterNot { it == targetId }
+        apiService.sharePlaylist(playlistId, SharePlaylistRequest(userIds = updatedIds))
+        refreshPlaylistDetail(playlistId, force = true)
     }
 
     suspend fun refreshPlaylistDetail(playlistId: String, force: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
