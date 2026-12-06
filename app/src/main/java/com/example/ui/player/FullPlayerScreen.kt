@@ -84,6 +84,7 @@ import com.example.data.models.Song
 import com.example.playback.PlaybackInfo
 import com.example.playback.RepeatMode
 import com.example.ui.components.YimlyMicIcon
+import com.example.ui.components.SongArtworkImage
 import com.example.ui.lyrics.LyricsSettingsDialog
 import com.example.ui.lyrics.LyricsView
 import com.example.ui.queue.QueueView
@@ -197,14 +198,11 @@ fun FullPlayerScreen(
     ) {
         // Use the album art as a clearly visible, full-screen backdrop, with the same
         // plum/pink treatment as the artwork overlay. Keep the queue separately tinted below.
-        if (!song.artworkUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = song.artworkUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(32.dp).graphicsLayer { alpha = 0.68f }
-            )
-        }
+        SongArtworkImage(
+            song = song,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().blur(32.dp).graphicsLayer { alpha = 0.68f }
+        )
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -339,14 +337,11 @@ fun FullPlayerScreen(
                     .align(Alignment.CenterHorizontally)
             ) {
                 // Background album artwork
-                if (!song.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = song.artworkUrl,
-                        contentDescription = song.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(artworkShape)
-                    )
-                } else {
+                SongArtworkImage(
+                    song = song,
+                    contentDescription = song.title,
+                    modifier = Modifier.fillMaxSize().clip(artworkShape)
+                ) {
                     Box(modifier = Modifier.fillMaxSize().background(SurfaceCardDark), contentAlignment = Alignment.Center) {
                         YimlyMicIcon(tint = TextSecondaryDark, modifier = Modifier.size(80.dp))
                     }
