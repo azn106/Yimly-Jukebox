@@ -54,6 +54,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.models.AuthState
+import com.example.data.models.Album
+import com.example.data.models.Artist
 import com.example.data.models.ExternalTrack
 import com.example.data.models.Song
 import com.example.ui.MainViewModel
@@ -139,6 +141,8 @@ fun YimlyNavigation(
     val currentRoute = navBackStackEntry?.destination?.route
 
     var isPlayerExpanded by remember { mutableStateOf(false) }
+    var selectedAlbum by remember { mutableStateOf<Album?>(null) }
+    var selectedArtist by remember { mutableStateOf<Artist?>(null) }
     var songToAddToPlaylist by remember { mutableStateOf<Song?>(null) }
     var externalTrackToAddToPlaylist by remember { mutableStateOf<ExternalTrack?>(null) }
 
@@ -473,8 +477,8 @@ fun YimlyNavigation(
                             currentSong = playbackInfo.currentSong,
                             isPlaying = playbackInfo.isPlaying,
                             onSongClick = { song, list -> viewModel.playSong(song, list, list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)) },
-                            onAlbumClick = { album -> navController.navigate(Screen.AlbumDetail.createRoute(album.id)) },
-                            onArtistClick = { artist -> navController.navigate(Screen.ArtistDetail.createRoute(artist.id)) },
+                            onAlbumClick = { album -> selectedAlbum = album; navController.navigate(Screen.AlbumDetail.createRoute(album.id)) },
+                            onArtistClick = { artist -> selectedArtist = artist; navController.navigate(Screen.ArtistDetail.createRoute(artist.id)) },
                             onPlaylistClick = { playlist -> navController.navigate(Screen.PlaylistDetail.createRoute(playlist.id)) },
                             onFavoritesClick = {
                                 navController.navigate(Screen.Music.route)
@@ -494,8 +498,8 @@ fun YimlyNavigation(
                             catalogueSort = catalogueSort,
                             catalogueOrder = catalogueOrder,
                             onCatalogueSortChange = { sort, order -> viewModel.setCatalogueSort(sort, order) },
-                            albums = albums,
-                            artists = artists,
+                            pagedAlbums = pagedAlbums,
+                            pagedArtists = pagedArtists,
                             playlists = playlists,
                             favoriteSongs = favoriteSongs,
                             currentSong = playbackInfo.currentSong,
@@ -577,7 +581,7 @@ fun YimlyNavigation(
                         arguments = listOf(navArgument("albumId") { type = NavType.StringType })
                     ) { backStackEntry ->
                         val albumId = backStackEntry.arguments?.getString("albumId")
-                        val album = albums.firstOrNull { it.id == albumId }
+                        val album = selectedAlbum?.takeIf { it.id == albumId }
                         if (album != null) {
                             val albumSongs by viewModel.getSongsForAlbumId(album.id).collectAsState(initial = emptyList())
                             AlbumDetailScreen(
@@ -602,7 +606,7 @@ fun YimlyNavigation(
                         arguments = listOf(navArgument("artistId") { type = NavType.StringType })
                     ) { backStackEntry ->
                         val artistId = backStackEntry.arguments?.getString("artistId")
-                        val artist = artists.firstOrNull { it.id == artistId }
+                        val artist = selectedArtist?.takeIf { it.id == artistId }
                         if (artist != null) {
                             val artistSongs by viewModel.getSongsForArtistId(artist.id).collectAsState(initial = emptyList())
                             ArtistDetailScreen(
