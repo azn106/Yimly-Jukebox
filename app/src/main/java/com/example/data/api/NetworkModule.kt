@@ -2,6 +2,9 @@ package com.example.data.api
 
 import com.example.BuildConfig
 import com.example.data.datastore.PreferencesManager
+import com.squareup.moshi.JsonAdapter
+import com.squareup.moshi.JsonReader
+import com.squareup.moshi.JsonWriter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
@@ -18,6 +21,7 @@ class NetworkModule(
 ) {
 
     val moshi: Moshi = Moshi.Builder()
+        .add(String::class.java, StringOrNumberJsonAdapter())
         .addLast(KotlinJsonAdapterFactory())
         .build()
 
@@ -57,5 +61,18 @@ class NetworkModule(
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
             .create(YimlyApiService::class.java)
+    }
+}
+
+
+private class StringOrNumberJsonAdapter : JsonAdapter<String>() {
+    override fun fromJson(reader: JsonReader): String? = when (reader.peek()) {
+        JsonReader.Token.STRING, JsonReader.Token.NUMBER -> reader.nextString()
+        JsonReader.Token.NULL -> reader.nextNull()
+        else -> throw com.squareup.moshi.JsonDataException("Expected a string or numeric identifier at ${reader.path}")
+    }
+
+    override fun toJson(writer: JsonWriter, value: String?) {
+        if (value == null) writer.nullValue() else writer.value(value)
     }
 }
