@@ -40,6 +40,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 
+internal fun shouldRetryFailedDownload(
+    trackStatus: String?,
+    overallStatus: String?,
+    hasAttemptedRetry: Boolean
+): Boolean = !hasAttemptedRetry && (
+    trackStatus.equals("failed", ignoreCase = true) ||
+        overallStatus.equals("failed", ignoreCase = true)
+)
+
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class MainViewModel(
     private val musicRepository: MusicRepository,
@@ -167,6 +176,7 @@ class MainViewModel(
     private val activeDownloadJobsByKey = mutableMapOf<String, Job>()
     private val activeDownloadServerJobIds = mutableMapOf<String, String>()
     private val pendingDownloadCancellations = mutableSetOf<String>()
+    private val retryingDownloadKeys = mutableSetOf<String>()
     private val completedTrackSongIdMap = mutableMapOf<String, String>()
     private val pendingPlaylistRequests = mutableMapOf<String, MutableList<String>>() // Key: track, Value: PlaylistIDs
     
@@ -190,7 +200,59 @@ class MainViewModel(
                 if (activeDownloadJobsByKey[key] === job) activeDownloadJobsByKey.remove(key)
                 activeDownloadServerJobIds.remove(key)
                 pendingDownloadCancellations.remove(key)
+                retryingDownloadKeys.remove(key)
             }
+        }
+    }
+
+    /**
+     * Starts a new Yimzo job. During a retry, the old job ID is detached first so
+     * a concurrent user cancellation is remembered and applied to the new job.
+     */
+    private suspend fun startServerDownloadJob(
+        key: String,
+        libraryId: String,
+        track: com.example.data.models.ExternalTrack,
+        replacingFailedJob: Boolean = false
+    ): String {
+        if (replacingFailedJob) {
+            val canRetry = synchronized(activeDownloadJobs) {
+                if (_downloadStatusMap.value[key] == "Cancelling" || key in pendingDownloadCancellations) {
+                    false
+                } else {
+                    retryingDownloadKeys.add(key)
+                    activeDownloadServerJobIds.remove(key)
+                    true
+                }
+            }
+            if (!canRetry) throw kotlinx.coroutines.CancellationException("Download cancelled before retry")
+        }
+
+        try {
+            val jobId = musicRepository.startDownload(libraryId, listOf(track)).jobId
+            val cancelImmediately = synchronized(activeDownloadJobs) {
+                retryingDownloadKeys.remove(key)
+                activeDownloadServerJobIds[key] = jobId
+                pendingDownloadCancellations.remove(key)
+            }
+            if (cancelImmediately) {
+                _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+                try {
+                    musicRepository.cancelDownloadJob(jobId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    _downloadStatusMap.value = _downloadStatusMap.value +
+                        (key to "Failed: Could not cancel server download")
+                    _uiMessage.value = "Could not cancel download: " + (error.message ?: "Unknown error")
+                }
+            }
+            return jobId
+        } catch (error: Exception) {
+            synchronized(activeDownloadJobs) {
+                retryingDownloadKeys.remove(key)
+            }
+            throw error
         }
     }
 
@@ -199,23 +261,20 @@ class MainViewModel(
         val key = MusicRepository.externalTrackIdentity(track)
         viewModelScope.launch {
             val serverJobId = synchronized(activeDownloadJobs) {
-                val id = activeDownloadServerJobIds[key]
-                if (id == null && activeDownloadJobsByKey[key] != null) {
+                if (key in retryingDownloadKeys) {
                     pendingDownloadCancellations.add(key)
-                }
-                id
-            }
-            if (serverJobId == null) {
-                val hasActiveJob = synchronized(activeDownloadJobs) { activeDownloadJobsByKey[key] != null }
-                if (!hasActiveJob) {
-                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelled")
-                } else {
                     _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+                    null
+                } else {
+                    val id = activeDownloadServerJobIds[key]
+                    val hasActiveJob = activeDownloadJobsByKey[key] != null
+                    if (id == null && hasActiveJob) pendingDownloadCancellations.add(key)
+                    _downloadStatusMap.value = _downloadStatusMap.value +
+                        (key to if (id == null && !hasActiveJob) "Cancelled" else "Cancelling")
+                    id
                 }
-                return@launch
             }
-
-            _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+            if (serverJobId == null) return@launch
             try {
                 musicRepository.cancelDownloadJob(serverJobId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -248,6 +307,7 @@ class MainViewModel(
             activeDownloadJobsByKey.clear()
             activeDownloadServerJobIds.clear()
             pendingDownloadCancellations.clear()
+            retryingDownloadKeys.clear()
         }
         synchronized(downloadingTrackKeys) { downloadingTrackKeys.clear() }
         synchronized(pendingPlaylistRequests) { pendingPlaylistRequests.clear() }
@@ -314,8 +374,8 @@ class MainViewModel(
                 // Yimzo selects the default registered library when libraryId is omitted.
                 val libraryId = ""
                 _downloadStatusMap.value = _downloadStatusMap.value + (key to "Starting download...")
-                val jobId = try {
-                    musicRepository.startDownload(libraryId, listOf(track)).jobId
+                var jobId = try {
+                    startServerDownloadJob(key, libraryId, track)
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
@@ -326,28 +386,12 @@ class MainViewModel(
                     return@launch
                 }
 
-                val cancelImmediately = synchronized(activeDownloadJobs) {
-                    activeDownloadServerJobIds[key] = jobId
-                    pendingDownloadCancellations.remove(key)
-                }
-                if (cancelImmediately) {
-                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
-                    try {
-                        musicRepository.cancelDownloadJob(jobId)
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        _downloadStatusMap.value = _downloadStatusMap.value +
-                            (key to "Failed: Could not cancel server download")
-                        _uiMessage.value = "Could not cancel download: " + (error.message ?: "Unknown error")
-                    }
-                }
-
                 var isJobFinished = false
                 var isDownloadSuccessful = false
                 var failureReason: String? = null
                 var pollCount = 0
                 var consecutivePollFailures = 0
+                var hasAttemptedRetry = false
                 val maxPolls = 120
                 val maxConsecutivePollFailures = 5
                 val activeStatuses = setOf("queued", "pending", "downloading", "running", "searching", "tagging", "processing", "cancelling")
@@ -370,8 +414,33 @@ class MainViewModel(
 
                         when {
                             trackStatus == "failed" || overallStatus == "failed" -> {
-                                isJobFinished = true
-                                failureReason = jobTrack?.error?.takeIf { it.isNotBlank() }?.let { "Failed: $it" } ?: "Failed: Job failed"
+                                if (_downloadStatusMap.value[key] == "Cancelling") {
+                                    isJobFinished = true
+                                    failureReason = "Cancelled"
+                                } else if (shouldRetryFailedDownload(trackStatus, overallStatus, hasAttemptedRetry)) {
+                                    hasAttemptedRetry = true
+                                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Retrying")
+                                    _downloadProgressMap.value = _downloadProgressMap.value + (key to 0)
+                                    downloadNotificationManager.showDownloadNotification(key.hashCode(), track.title, 0)
+                                    try {
+                                        jobId = startServerDownloadJob(
+                                            key = key,
+                                            libraryId = libraryId,
+                                            track = track,
+                                            replacingFailedJob = true
+                                        )
+                                        consecutivePollFailures = 0
+                                        isJobFinished = false
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (retryError: Exception) {
+                                        isJobFinished = true
+                                        failureReason = "Failed: Retry rejected: ${retryError.message ?: "Unknown error"}"
+                                    }
+                                } else {
+                                    isJobFinished = true
+                                    failureReason = jobTrack?.error?.takeIf { it.isNotBlank() }?.let { "Failed: $it" } ?: "Failed: Job failed after retry"
+                                }
                             }
                             trackStatus == "cancelled" || overallStatus == "cancelled" -> {
                                 isJobFinished = true

@@ -166,6 +166,14 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun failedDownloadIsRetriedOnlyOnceAndNeverAfterCancellation() {
+    assertTrue(com.example.ui.shouldRetryFailedDownload("failed", "failed", hasAttemptedRetry = false))
+    assertTrue(com.example.ui.shouldRetryFailedDownload(null, "failed", hasAttemptedRetry = false))
+    assertFalse(com.example.ui.shouldRetryFailedDownload("failed", "failed", hasAttemptedRetry = true))
+    assertFalse(com.example.ui.shouldRetryFailedDownload("cancelled", "cancelled", hasAttemptedRetry = false))
+  }
+
+  @Test
   fun songWithoutAnyArtworkDoesNotInventAnArtworkRequest() {
     val song = Song(id = "42", title = "No artwork")
     assertNull(song.artworkUrl)
