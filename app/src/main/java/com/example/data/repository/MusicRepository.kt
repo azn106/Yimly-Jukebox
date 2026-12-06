@@ -430,7 +430,12 @@ class MusicRepository(
                 val file = java.io.File(filePath)
                 if (file.exists() && file.isFile) {
                     imageBytes = file.readBytes()
-                    mimeType = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
+                    mimeType = when (file.extension.lowercase()) {
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "jpg", "jpeg" -> "image/jpeg"
+                        else -> throw java.io.IOException("Playlist covers must be JPEG, PNG, or WebP")
+                    }
                 }
             }
 
