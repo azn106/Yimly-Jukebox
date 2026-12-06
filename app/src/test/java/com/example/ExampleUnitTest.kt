@@ -6,6 +6,7 @@ import com.example.data.models.Playlist
 import com.example.data.models.Album
 import com.example.data.models.Artist
 import com.example.data.datastore.ServerUrlConfig
+import com.example.ui.components.resolveCoverUrl
 import com.example.data.db.toEntity
 import org.junit.Test
 
@@ -62,6 +63,13 @@ class ExampleUnitTest {
     } finally {
       ServerUrlConfig.activeServerUrl = previous
     }
+  }
+
+  @Test
+  fun playlistCoverRelativePathResolvesAgainstTheCurrentServer() {
+    val coverPath = "/api/playlists/7/cover"
+    assertEquals("https://old.example/api/playlists/7/cover", coverPath.resolveCoverUrl("https://old.example"))
+    assertEquals("https://new.example/api/playlists/7/cover", coverPath.resolveCoverUrl("https://new.example"))
   }
 
   @Test
