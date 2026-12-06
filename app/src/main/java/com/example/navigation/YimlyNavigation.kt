@@ -521,6 +521,7 @@ fun YimlyNavigation(
                         SearchScreen(
                             searchQuery = searchQuery,
                             onQueryChange = { viewModel.searchQuery.value = it },
+                            onSearchSubmit = { viewModel.submitFullSearch(it) },
                             searchResult = searchResult,
                             currentSong = playbackInfo.currentSong,
                             isPlaying = playbackInfo.isPlaying,
