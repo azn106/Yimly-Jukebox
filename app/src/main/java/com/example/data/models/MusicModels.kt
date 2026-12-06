@@ -244,6 +244,12 @@ data class Playlist(
                 ?: rawArtworkUrl)
             if (!explicit.isNullOrBlank()) {
                 val trimmed = explicit.trim()
+                // Yimzo returns an authenticated-catalogue-relative path. Playlist
+                // artwork is intentionally public so Coil can fetch it without the
+                // Retrofit bearer-token client.
+                if (trimmed.startsWith("/api/playlists/") && trimmed.endsWith("/cover")) {
+                    return trimmed
+                }
                 if (trimmed.startsWith("file://", ignoreCase = true) ||
                     trimmed.startsWith("content://", ignoreCase = true) ||
                     trimmed.startsWith("http://", ignoreCase = true) ||
