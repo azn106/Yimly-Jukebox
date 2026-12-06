@@ -52,15 +52,21 @@ interface YimlyApiService {
     @GET("api/albums")
     suspend fun getAlbums(): com.example.data.models.AlbumListResponse
 
-    @GET("api/albums/{id}/songs")
-    suspend fun getAlbumSongs(@Path("id") id: String): List<Song>
+    @GET("api/songs")
+    suspend fun getAlbumSongs(
+        @Query("albumId") albumId: Long,
+        @Query("limit") limit: Int = 500
+    ): com.example.data.models.SongPageResponse
 
     // Artists
     @GET("api/artists")
     suspend fun getArtists(): com.example.data.models.ArtistListResponse
 
-    @GET("api/artists/{id}/songs")
-    suspend fun getArtistSongs(@Path("id") id: String): List<Song>
+    @GET("api/songs")
+    suspend fun getArtistSongs(
+        @Query("artistId") artistId: Long,
+        @Query("limit") limit: Int = 500
+    ): com.example.data.models.SongPageResponse
 
     // Playlists
     @GET("api/playlists")
@@ -69,8 +75,7 @@ interface YimlyApiService {
     @GET("api/playlists/{id}")
     suspend fun getPlaylistById(@Path("id") id: String): com.example.data.models.PlaylistDetailResponse
 
-    @GET("api/playlists/{id}/songs")
-    suspend fun getPlaylistSongs(@Path("id") id: String): List<Song>
+    // Playlist song membership is returned by GET /api/playlists/{id}.
 
     @POST("api/playlists")
     suspend fun createPlaylist(@Body request: CreatePlaylistRequest): com.example.data.models.PlaylistResponse
