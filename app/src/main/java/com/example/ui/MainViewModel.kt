@@ -164,6 +164,9 @@ class MainViewModel(
     // Downloader State
     private val downloadingTrackKeys = mutableSetOf<String>()
     private val activeDownloadJobs = mutableSetOf<Job>()
+    private val activeDownloadJobsByKey = mutableMapOf<String, Job>()
+    private val activeDownloadServerJobIds = mutableMapOf<String, String>()
+    private val pendingDownloadCancellations = mutableSetOf<String>()
     private val completedTrackSongIdMap = mutableMapOf<String, String>()
     private val pendingPlaylistRequests = mutableMapOf<String, MutableList<String>>() // Key: track, Value: PlaylistIDs
     
@@ -176,18 +179,76 @@ class MainViewModel(
     private val _downloadStatusMap = MutableStateFlow<Map<String, String>>(emptyMap())
     val downloadStatusMap: StateFlow<Map<String, String>> = _downloadStatusMap.asStateFlow()
 
-    private fun trackActiveDownloadJob(job: Job) {
-        synchronized(activeDownloadJobs) { activeDownloadJobs.add(job) }
+    private fun trackActiveDownloadJob(job: Job, key: String) {
+        synchronized(activeDownloadJobs) {
+            activeDownloadJobs.add(job)
+            activeDownloadJobsByKey[key] = job
+        }
         job.invokeOnCompletion {
-            synchronized(activeDownloadJobs) { activeDownloadJobs.remove(job) }
+            synchronized(activeDownloadJobs) {
+                activeDownloadJobs.remove(job)
+                if (activeDownloadJobsByKey[key] === job) activeDownloadJobsByKey.remove(key)
+                activeDownloadServerJobIds.remove(key)
+                pendingDownloadCancellations.remove(key)
+            }
+        }
+    }
+
+    /** Cancels the Yimzo job first; local polling remains alive until the server confirms cancellation. */
+    fun cancelExternalDownload(track: com.example.data.models.ExternalTrack) {
+        val key = MusicRepository.externalTrackIdentity(track)
+        viewModelScope.launch {
+            val serverJobId = synchronized(activeDownloadJobs) {
+                val id = activeDownloadServerJobIds[key]
+                if (id == null && activeDownloadJobsByKey[key] != null) {
+                    pendingDownloadCancellations.add(key)
+                }
+                id
+            }
+            if (serverJobId == null) {
+                val hasActiveJob = synchronized(activeDownloadJobs) { activeDownloadJobsByKey[key] != null }
+                if (!hasActiveJob) {
+                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelled")
+                } else {
+                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+                }
+                return@launch
+            }
+
+            _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+            try {
+                musicRepository.cancelDownloadJob(serverJobId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _downloadStatusMap.value = _downloadStatusMap.value +
+                    (key to "Failed: Could not cancel server download")
+                _uiMessage.value = "Could not cancel download: ${e.message ?: "Unknown error"}"
+            }
         }
     }
 
     private suspend fun cancelActiveDownloads() {
+        val serverJobIds = synchronized(activeDownloadJobs) { activeDownloadServerJobIds.values.toList() }
+        serverJobIds.forEach { jobId ->
+            try {
+                musicRepository.cancelDownloadJob(jobId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("MainViewModel", "Failed to cancel Yimzo download job $jobId during shutdown", error)
+            }
+        }
+
         val jobs = synchronized(activeDownloadJobs) { activeDownloadJobs.toList() }
         jobs.forEach { it.cancel() }
         jobs.forEach { it.join() }
-        synchronized(activeDownloadJobs) { activeDownloadJobs.removeAll(jobs.toSet()) }
+        synchronized(activeDownloadJobs) {
+            activeDownloadJobs.removeAll(jobs.toSet())
+            activeDownloadJobsByKey.clear()
+            activeDownloadServerJobIds.clear()
+            pendingDownloadCancellations.clear()
+        }
         synchronized(downloadingTrackKeys) { downloadingTrackKeys.clear() }
         synchronized(pendingPlaylistRequests) { pendingPlaylistRequests.clear() }
     }
@@ -263,6 +324,23 @@ class MainViewModel(
                     _uiMessage.value = "Failed to start download: ${e.message ?: "Unknown error"}"
                     onComplete?.invoke(null)
                     return@launch
+                }
+
+                val cancelImmediately = synchronized(activeDownloadJobs) {
+                    activeDownloadServerJobIds[key] = jobId
+                    pendingDownloadCancellations.remove(key)
+                }
+                if (cancelImmediately) {
+                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+                    try {
+                        musicRepository.cancelDownloadJob(jobId)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        _downloadStatusMap.value = _downloadStatusMap.value +
+                            (key to "Failed: Could not cancel server download")
+                        _uiMessage.value = "Could not cancel download: " + (error.message ?: "Unknown error")
+                    }
                 }
 
                 var isJobFinished = false
@@ -363,7 +441,7 @@ class MainViewModel(
                 }
             }
         }
-        trackActiveDownloadJob(job)
+        trackActiveDownloadJob(job, key)
         job.start()
     }
 
@@ -502,7 +580,7 @@ class MainViewModel(
                 }
             }
         }
-        trackActiveDownloadJob(job)
+        trackActiveDownloadJob(job, key)
         job.start()
     }
 
@@ -941,8 +1019,9 @@ class MainViewModel(
             try {
                 preferencesManager.setSongLyricsOffset(songId, mode, offsetMs)
                 val isAdmin = userProfile.value?.isAdmin == true || userProfile.value?.role == "admin"
-                if (mode == LyricsFormatMode.LRC && isAdmin) {
-                    val result = musicRepository.updateLyricsOffset(songId, offsetMs)
+                if (isAdmin) {
+                    val format = if (mode == LyricsFormatMode.ELRC) "elrc" else "lrc"
+                    val result = musicRepository.updateLyricsOffset(songId, offsetMs, format)
                     if (result.isFailure) {
                         _uiMessage.value = "Offset saved on this device, but server sync failed: ${result.exceptionOrNull()?.message ?: "Unknown error"}"
                     }

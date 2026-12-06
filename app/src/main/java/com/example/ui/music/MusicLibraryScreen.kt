@@ -91,6 +91,9 @@ fun MusicLibraryScreen(
     onAddToQueue: (Song) -> Unit = {},
     onAddToNowPlaying: (Song) -> Unit = onAddToQueue,
     onAddToPlaylist: (Song) -> Unit = {},
+    isAdmin: Boolean = false,
+    onDeleteSong: (String) -> Unit = {},
+    onDeleteLrc: (String) -> Unit = {},
     onCreatePlaylist: (String, String?, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -337,7 +340,10 @@ fun MusicLibraryScreen(
                                     onToggleFavorite = { onToggleFavorite(song.id) },
                                     onPlay = { onSongClick(song, allSongs) },
                                     onAddToNowPlaying = { onAddToNowPlaying(song) },
-                                    onAddToPlaylist = { onAddToPlaylist(song) }
+                                    onAddToPlaylist = { onAddToPlaylist(song) },
+                                    isAdmin = isAdmin,
+                                    onDeleteSong = { onDeleteSong(song.id) },
+                                    onDeleteLrc = { onDeleteLrc(song.id) }
                                 )
                             }
                         }
@@ -678,7 +684,10 @@ fun MusicLibraryScreen(
                                     onToggleFavorite = { onToggleFavorite(song.id) },
                                     onPlay = { onSongClick(song, favoriteSongs) },
                                     onAddToNowPlaying = { onAddToNowPlaying(song) },
-                                    onAddToPlaylist = { onAddToPlaylist(song) }
+                                    onAddToPlaylist = { onAddToPlaylist(song) },
+                                    isAdmin = isAdmin,
+                                    onDeleteSong = { onDeleteSong(song.id) },
+                                    onDeleteLrc = { onDeleteLrc(song.id) }
                                 )
                             }
                         }

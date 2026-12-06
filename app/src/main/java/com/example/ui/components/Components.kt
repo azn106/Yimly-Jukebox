@@ -619,11 +619,7 @@ fun SongItemRow(
                             },
                             onClick = {
                                 menuExpanded = false
-                                if (onDeleteSong != null) {
-                                    onDeleteSong()
-                                } else {
-                                    showDeleteSongDialog = true
-                                }
+                                showDeleteSongDialog = true
                             },
                             modifier = Modifier
                                 .testTag("menu_delete_${song.id}")
@@ -659,8 +655,7 @@ fun SongItemRow(
                     TextButton(
                         onClick = {
                             showEditLrcDialog = false
-                            if (onDeleteLrc != null) onDeleteLrc()
-                            else getViewModel()?.deleteLrc(song.id)
+                            showDeleteLrcDialog = true
                         },
                         modifier = Modifier.testTag("delete_lrc_btn_${song.id}")
                     ) {
