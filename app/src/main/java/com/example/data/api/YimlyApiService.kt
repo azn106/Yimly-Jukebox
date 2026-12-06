@@ -39,8 +39,12 @@ interface YimlyApiService {
     @GET("api/songs")
     suspend fun getSongs(
         @Query("query") query: String? = null,
-        @Query("limit") limit: Int? = 500,
-        @Query("offset") offset: Int? = 0
+        @Query("sort") sort: String = "title",
+        @Query("order") order: String = "asc",
+        @Query("limit") limit: Int = 20,
+        @Query("cursor") cursor: String? = null,
+        @Query("startsWith") startsWith: String? = null,
+        @Query("offset") offset: Int? = null
     ): com.example.data.models.SongPageResponse
 
     @GET("api/songs/{id}")
