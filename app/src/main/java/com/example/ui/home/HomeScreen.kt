@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -79,6 +81,7 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     userProfile: UserProfile?,
     allSongs: List<Song>,
+    pagedSongs: LazyPagingItems<Song>,
     recentlyPlayed: List<Song>,
     recentlyAdded: List<Song>,
     favoriteSongs: List<Song>,
@@ -441,23 +444,41 @@ fun HomeScreen(
             }
         }
 
-        // 10. All Songs Feed
-        if (allSongs.isNotEmpty()) {
+        // 10. Server-paged song catalogue. Paging requests the next cursor as the
+        // user approaches the end; only a bounded window is held by Paging 3.
+        if (pagedSongs.itemCount > 0 || pagedSongs.loadState.refresh is LoadState.Loading) {
             item {
                 SectionHeader(title = "Songs")
             }
-            items(allSongs.take(8)) { song ->
+            items(
+                count = pagedSongs.itemCount,
+                key = { index -> pagedSongs.peek(index)?.id ?: "catalogue-$index" }
+            ) { index ->
+                val song = pagedSongs[index] ?: return@items
+                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items.filterNotNull() }
                 SongItemRow(
                     song = song,
                     isPlaying = isPlaying,
                     isCurrentSong = currentSong?.id == song.id,
-                    onSongClick = { onSongClick(song, allSongs) },
+                    onSongClick = { onSongClick(song, playbackList) },
                     onToggleFavorite = { onToggleFavorite(song.id) },
-                    onPlay = { onSongClick(song, allSongs) },
+                    onPlay = { onSongClick(song, playbackList) },
                     onAddToNowPlaying = { onAddToNowPlaying(song) },
                     onAddToPlaylist = { onAddToPlaylist(song) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
+            }
+            if (pagedSongs.loadState.append is LoadState.Loading) {
+                item { androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.padding(20.dp)) }
+            }
+            if (pagedSongs.loadState.append is LoadState.Error) {
+                item {
+                    Text(
+                        text = "Couldn't load more songs. Scroll again to retry.",
+                        modifier = Modifier.padding(16.dp),
+                        color = TextSecondaryDark
+                    )
+                }
             }
         }
     }
