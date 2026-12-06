@@ -106,6 +106,8 @@ class MainViewModel(
     val pagedSongs = combine(catalogueSortState, catalogueOrderState, catalogueRefreshVersion) { sort, order, _ -> sort to order }
         .flatMapLatest { (sort, order) -> musicRepository.pagedSongs(sort, order) }
         .cachedIn(viewModelScope)
+    val pagedAlbums = musicRepository.pagedAlbums().cachedIn(viewModelScope)
+    val pagedArtists = musicRepository.pagedArtists().cachedIn(viewModelScope)
 
     fun refreshCatalogue() {
         catalogueRefreshVersion.value = catalogueRefreshVersion.value + 1L
