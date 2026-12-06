@@ -11,7 +11,10 @@ data class Song(
     @Json(name = "artist") val artist: String = "",
     @Json(name = "album") val album: String = "",
     @Json(name = "duration") val durationSeconds: Long = 0L,
-    @Json(name = "artwork_url") val explicitArtworkUrl: String? = null,
+    @Json(name = "artworkUrl") val explicitArtworkUrl: String? = null,
+    @Json(name = "artwork_url") val legacyArtworkUrl: String? = null,
+    @Json(name = "artistArtworkUrl") val artistArtworkUrl: String? = null,
+    @Json(name = "albumArtworkUrl") val albumArtworkUrl: String? = null,
     @Json(name = "audio_url") val explicitAudioUrl: String? = null,
     @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "albumArtworkPath") val albumArtworkPath: String? = null,
@@ -28,6 +31,8 @@ data class Song(
     @Json(name = "is_instrumental") val isInstrumentalField: Boolean? = null,
     @Json(name = "isInstrumental") val isInstrumental: Boolean = false,
     @Json(name = "version") val version: String? = null,
+    @Json(name = "variant") val variant: String? = null,
+    @Json(name = "hasOriginal") val hasOriginal: Boolean = true,
     @Json(name = "type") val type: String? = null,
     @Json(name = "trackType") val trackType: String? = null,
     @Json(name = "instrumentalSongId") val instrumentalSongId: String? = null,
@@ -43,12 +48,16 @@ data class Song(
     @Json(name = "hasArtwork") val hasArtwork: Boolean = false,
     @Json(name = "lyrics") val lyricsText: String? = null,
     @Json(name = "is_favorite") val isFavorite: Boolean = false,
+    @Json(name = "lrcOffsetMs") val lrcOffsetMs: Long? = null,
+    @Json(name = "elrcOffsetMs") val elrcOffsetMs: Long? = null,
+    @Json(name = "createdAt") val createdAt: String? = null,
     @Json(name = "lyricOffset") val lyricOffset: Long? = null,
     @Json(name = "added_at") val addedAt: Long = System.currentTimeMillis()
 ) {
     val artworkUrl: String?
         get() {
             if (!explicitArtworkUrl.isNullOrBlank()) return explicitArtworkUrl
+            if (!legacyArtworkUrl.isNullOrBlank()) return legacyArtworkUrl
             return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/artwork"
         }
 
@@ -82,7 +91,7 @@ data class Song(
             if (!explicitAudioUrl.isNullOrBlank()) return explicitAudioUrl
             return effectiveMainAudioPath?.let {
                 if (it.startsWith("http")) it else "${ServerUrlConfig.activeServerUrl}$it"
-            } ?: "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?type=main"
+            } ?: "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?variant=original"
         }
 
     val directInstrumentalAudioUrl: String?
@@ -94,7 +103,7 @@ data class Song(
                 return if (path.startsWith("http")) path else "${ServerUrlConfig.activeServerUrl}$path"
             }
             if (hasInstrumentalEffective) {
-                return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?type=instrumental"
+                return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?variant=instrumental"
             }
             return null
         }
@@ -102,6 +111,7 @@ data class Song(
     val isInstrumentalTrack: Boolean
         get() {
             if (isInstrumental || isInstrumentalField == true) return true
+            if (variant?.equals("instrumental", ignoreCase = true) == true) return true
             if (version?.trim()?.equals("instrumental", ignoreCase = true) == true) return true
             if (type?.trim()?.equals("instrumental", ignoreCase = true) == true) return true
             if (trackType?.trim()?.equals("instrumental", ignoreCase = true) == true) return true
@@ -152,8 +162,9 @@ data class Song(
 data class Album(
     @Json(name = "id") val id: String,
     @Json(name = "title") val title: String,
-    @Json(name = "artist") val artist: String = "",
-    @Json(name = "artwork_url") val explicitArtworkUrl: String? = null,
+    @Json(name = "artistName") val artist: String = "",
+    @Json(name = "artworkUrl") val explicitArtworkUrl: String? = null,
+    @Json(name = "artwork_url") val legacyArtworkUrl: String? = null,
     @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "year") val year: Int? = null,
     @Json(name = "genre") val genre: String? = null,
@@ -234,15 +245,8 @@ data class Playlist(
                     }
                 }
             }
-            val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
-            val timestamp = updatedAt ?: createdAt
-            val tParam = if (!timestamp.isNullOrBlank()) {
-                val parsed = timestamp.toLongOrNull()
-                if (parsed != null) parsed else timestamp.hashCode().toLong().let { if (it < 0) -it else it }
-            } else {
-                System.currentTimeMillis()
-            }
-            return "$baseUrl/api/playlists/$id/cover?t=$tParam"
+            // Yimzo does not expose playlist cover storage yet; do not fabricate a URL.
+            return null
         }
 }
 
@@ -268,13 +272,12 @@ data class UpdatePlaylistRequest(
 
 @JsonClass(generateAdapter = true)
 data class AddPlaylistSongRequest(
-    @Json(name = "songId") val songId: String
+    @Json(name = "songIds") val songIds: List<Long>
 )
 
 @JsonClass(generateAdapter = true)
 data class SharePlaylistRequest(
-    @Json(name = "username") val username: String,
-    @Json(name = "permission") val permission: String
+    @Json(name = "userIds") val userIds: List<Long>
 )
 
 @JsonClass(generateAdapter = true)
@@ -292,7 +295,83 @@ data class LyricsOffsetResponse(
     @Json(name = "lyricOffset") val lyricOffset: Long
 )
 
+
+
+
+// Yimzo catalog response envelopes.
+@JsonClass(generateAdapter = true)
+data class SongResponse(@Json(name = "song") val song: Song)
+
+@JsonClass(generateAdapter = true)
+data class ArtistListResponse(@Json(name = "artists") val artists: List<Artist>)
+
+@JsonClass(generateAdapter = true)
+data class AlbumListResponse(@Json(name = "albums") val albums: List<Album>)
+
+@JsonClass(generateAdapter = true)
+data class PlaylistListResponse(@Json(name = "playlists") val playlists: List<Playlist>)
+
+@JsonClass(generateAdapter = true)
+data class PlaylistResponse(@Json(name = "playlist") val playlist: Playlist)
+
+@JsonClass(generateAdapter = true)
+data class PlaylistDetailResponse(
+    @Json(name = "playlist") val playlist: Playlist,
+    @Json(name = "songIds") val songIds: List<Long> = emptyList(),
+    @Json(name = "songs") val songs: List<Song> = emptyList(),
+    @Json(name = "sharedUserIds") val sharedUserIds: List<Long> = emptyList(),
+    @Json(name = "sharedUsers") val sharedUsers: List<SharedPlaylistUser> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class FavoritesResponse(@Json(name = "songIds") val songIds: List<Long>)
+
+
+@JsonClass(generateAdapter = true)
+data class SongPageResponse(
+    @Json(name = "items") val items: List<Song>,
+    @Json(name = "total") val total: Int
+)
+
+
+@JsonClass(generateAdapter = true)
+data class StreamTicketResponse(
+    @Json(name = "ticket") val ticket: String,
+    @Json(name = "expiresAt") val expiresAt: String,
+    @Json(name = "songId") val songId: Long
+)
+
+
+@JsonClass(generateAdapter = true)
+data class LyricsResponse(
+    @Json(name = "songId") val songId: Long,
+    @Json(name = "lrc") val lrc: String? = null,
+    @Json(name = "elrc") val elrc: String? = null,
+    @Json(name = "lrcOffsetMs") val lrcOffsetMs: Long = 0L,
+    @Json(name = "elrcOffsetMs") val elrcOffsetMs: Long = 0L,
+    @Json(name = "source") val source: String? = null
+)
+
 @JsonClass(generateAdapter = true)
 data class UpdateLyricsOffsetRequest(
-    @Json(name = "offset") val offset: Long
+    @Json(name = "format") val format: String,
+    @Json(name = "offsetMs") val offsetMs: Long
+)
+
+@JsonClass(generateAdapter = true)
+data class SaveLyricsRequest(
+    @Json(name = "format") val format: String,
+    @Json(name = "content") val content: String
+)
+
+
+@JsonClass(generateAdapter = true)
+data class UserLookupResponse(
+    @Json(name = "user") val user: SharedPlaylistUser
+)
+
+@JsonClass(generateAdapter = true)
+data class SharedPlaylistUser(
+    @Json(name = "id") val id: Long,
+    @Json(name = "username") val username: String
 )
