@@ -4,6 +4,26 @@ import com.example.data.datastore.ServerUrlConfig
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
+/**
+ * Yimzo catalog DTOs intentionally return artwork routes as root-relative paths.
+ * Coil requires an absolute HTTP URL, so resolve API paths against the active server.
+ * Already absolute and local content URIs are preserved unchanged.
+ */
+internal fun resolveArtworkUrl(value: String?): String? {
+    val candidate = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (
+        candidate.startsWith("https://", ignoreCase = true) ||
+        candidate.startsWith("http://", ignoreCase = true) ||
+        candidate.startsWith("file://", ignoreCase = true) ||
+        candidate.startsWith("content://", ignoreCase = true) ||
+        candidate.startsWith("android.resource://", ignoreCase = true)
+    ) {
+        return candidate
+    }
+    val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
+    return if (candidate.startsWith("/")) "$baseUrl$candidate" else "$baseUrl/$candidate"
+}
+
 @JsonClass(generateAdapter = true)
 data class Song(
     @Json(name = "id") val id: String,
@@ -55,11 +75,12 @@ data class Song(
     @Json(name = "added_at") val addedAt: Long = System.currentTimeMillis()
 ) {
     val artworkUrl: String?
-        get() {
-            if (!explicitArtworkUrl.isNullOrBlank()) return explicitArtworkUrl
-            if (!legacyArtworkUrl.isNullOrBlank()) return legacyArtworkUrl
-            return "${ServerUrlConfig.activeServerUrl}/api/songs/$id/artwork"
-        }
+        get() =
+            resolveArtworkUrl(explicitArtworkUrl)
+                ?: resolveArtworkUrl(legacyArtworkUrl)
+                ?: resolveArtworkUrl(artistArtworkUrl)
+                ?: resolveArtworkUrl(albumArtworkUrl)
+                ?: if (hasArtwork) resolveArtworkUrl("/api/songs/$id/artwork") else null
 
     val effectiveMainAudioPath: String?
         get() = mainAudioPath ?: mainAudioPathSnake
@@ -180,10 +201,10 @@ data class Album(
     @Json(name = "description") val description: String? = null
 ) {
     val artworkUrl: String?
-        get() {
-            if (!explicitArtworkUrl.isNullOrBlank()) return explicitArtworkUrl
-            return "${ServerUrlConfig.activeServerUrl}/api/albums/$id/artwork"
-        }
+        get() =
+            resolveArtworkUrl(explicitArtworkUrl)
+                ?: resolveArtworkUrl(legacyArtworkUrl)
+                ?: if (!artworkPath.isNullOrBlank()) resolveArtworkUrl("/api/albums/$id/artwork") else null
 }
 
 @JsonClass(generateAdapter = true)
@@ -191,16 +212,18 @@ data class Artist(
     @Json(name = "id") val id: String,
     @Json(name = "name") val name: String,
     @Json(name = "avatar_url") val explicitAvatarUrl: String? = null,
+    @Json(name = "artworkUrl") val explicitArtworkUrl: String? = null,
+    @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "bio") val bio: String? = null,
     @Json(name = "monthly_listeners") val monthlyListeners: Long = 0L,
     @Json(name = "song_count") val songCount: Int = 0,
     @Json(name = "genres") val genres: List<String> = emptyList()
 ) {
     val avatarUrl: String?
-        get() {
-            if (!explicitAvatarUrl.isNullOrBlank()) return explicitAvatarUrl
-            return "${ServerUrlConfig.activeServerUrl}/api/artists/$id/artwork"
-        }
+        get() =
+            resolveArtworkUrl(explicitAvatarUrl)
+                ?: resolveArtworkUrl(explicitArtworkUrl)
+                ?: if (!artworkPath.isNullOrBlank()) resolveArtworkUrl("/api/artists/$id/artwork") else null
 }
 
 @JsonClass(generateAdapter = true)
