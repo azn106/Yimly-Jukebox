@@ -88,10 +88,18 @@ data class Song(
 
     val audioUrl: String
         get() {
+            // A separately indexed instrumental is stored in Yimzo as an
+            // instrumental variant on its own song ID. Older Room cache entries
+            // may still contain an explicitAudioUrl ending in variant=original,
+            // so the variant contract must take precedence for these records.
+            val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
+            if (isInstrumentalTrack) {
+                return "$baseUrl/api/songs/$id/audio?variant=instrumental"
+            }
             if (!explicitAudioUrl.isNullOrBlank()) return explicitAudioUrl
             return effectiveMainAudioPath?.let {
-                if (it.startsWith("http")) it else "${ServerUrlConfig.activeServerUrl}$it"
-            } ?: "${ServerUrlConfig.activeServerUrl}/api/songs/$id/audio?variant=original"
+                if (it.startsWith("http")) it else "$baseUrl$it"
+            } ?: "$baseUrl/api/songs/$id/audio?variant=original"
         }
 
     val directInstrumentalAudioUrl: String?
