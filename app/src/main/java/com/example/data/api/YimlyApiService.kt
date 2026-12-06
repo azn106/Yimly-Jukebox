@@ -142,17 +142,14 @@ interface YimlyApiService {
     @POST("api/downloader/resolve")
     suspend fun resolveDownloader(@Body request: com.example.data.models.DownloaderResolveRequest): com.example.data.models.DownloaderResolveResponse
 
-    @POST("api/downloader/start")
+    @POST("api/downloader/jobs")
     suspend fun startDownload(@Body request: com.example.data.models.DownloaderStartRequest): com.example.data.models.DownloaderStartResponse
 
-    @GET("api/downloader/jobs/{jobId}")
-    suspend fun getDownloadJob(@Path("jobId") jobId: String): com.example.data.models.DownloaderJobResponse
+    @GET("api/downloader/jobs")
+    suspend fun getDownloadJobs(): com.example.data.models.DownloaderJobsResponse
 
-    @POST("api/downloader/jobs/{jobId}/retry-failed")
-    suspend fun retryDownloadJob(@Path("jobId") jobId: String): Map<String, Any>
-
-    @GET("api/downloader/settings")
-    suspend fun getDownloaderSettings(): com.example.data.models.DownloaderSettingsResponse
+    @retrofit2.http.DELETE("api/downloader/jobs/{jobId}")
+    suspend fun cancelDownloadJob(@Path("jobId") jobId: String): Map<String, Any>
 
     // Sessions
     @GET("api/sessions/{code}")

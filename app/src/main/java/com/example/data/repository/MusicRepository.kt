@@ -314,7 +314,7 @@ class MusicRepository(
             return@withContext matchingInst.audioUrl
         }
 
-        "${ServerUrlConfig.activeServerUrl}/api/songs/${song.id}/audio?variant=instrumental"
+        null
     }
 
     suspend fun resolvePlayableTrack(song: Song, wantInstrumental: Boolean): ResolvedTrack = withContext(Dispatchers.IO) {
@@ -326,10 +326,13 @@ class MusicRepository(
         val numericId = song.id.toLongOrNull()
             ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
         val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=original"
-        val instUrl = if (song.hasInstrumentalEffective) {
-            "$baseUrl/api/songs/$numericId/audio?variant=instrumental"
-        } else null
-        val playableUrl = if (wantInstrumental && instUrl != null) instUrl else normalUrl
+        // Resolve either the song's attached instrumental asset or a separately
+        // indexed instrumental track linked by ID/title; never substitute vocals.
+        val instUrl = findInstrumentalAudioUrl(song)
+        if (wantInstrumental && instUrl.isNullOrBlank()) {
+            throw IllegalStateException("Instrumental audio is not available for '${song.title}'")
+        }
+        val playableUrl = if (wantInstrumental) instUrl!! else normalUrl
         Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental")
 
         ResolvedTrack(
@@ -551,13 +554,9 @@ class MusicRepository(
         }
     }
 
-    suspend fun getDownloaderSettings(): com.example.data.models.DownloaderSettingsResponse = withContext(Dispatchers.IO) {
-        apiService.getDownloaderSettings()
-    }
-
     suspend fun resolveExternalTracks(query: String): List<com.example.data.models.ExternalTrack> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.resolveDownloader(com.example.data.models.DownloaderResolveRequest(urlOrQuery = query))
+            val response = apiService.resolveDownloader(com.example.data.models.DownloaderResolveRequest(query = query))
             response.tracks
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -568,15 +567,20 @@ class MusicRepository(
     }
 
     suspend fun startDownload(libraryId: String, tracks: List<com.example.data.models.ExternalTrack>): com.example.data.models.DownloaderStartResponse = withContext(Dispatchers.IO) {
-        apiService.startDownload(com.example.data.models.DownloaderStartRequest(libraryId = libraryId, tracks = tracks))
+        val numericLibraryId = libraryId.trim().takeIf { it.isNotEmpty() }?.toLongOrNull()
+        if (libraryId.isNotBlank() && numericLibraryId == null) {
+            throw IllegalArgumentException("Yimzo library ID must be numeric")
+        }
+        apiService.startDownload(com.example.data.models.DownloaderStartRequest(libraryId = numericLibraryId, tracks = tracks))
     }
 
     suspend fun getDownloadJob(jobId: String): com.example.data.models.DownloaderJobResponse = withContext(Dispatchers.IO) {
-        apiService.getDownloadJob(jobId)
+        apiService.getDownloadJobs().jobs.firstOrNull { it.id == jobId }
+            ?: throw IOException("Download job $jobId was not found in the current user's job list")
     }
 
-    suspend fun retryDownloadJob(jobId: String): Map<String, Any> = withContext(Dispatchers.IO) {
-        apiService.retryDownloadJob(jobId)
+    suspend fun cancelDownloadJob(jobId: String): Map<String, Any> = withContext(Dispatchers.IO) {
+        apiService.cancelDownloadJob(jobId)
     }
 
     fun searchFlow(query: String): Flow<SearchResult> {
