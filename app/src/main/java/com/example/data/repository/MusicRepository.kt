@@ -23,6 +23,7 @@ import com.example.data.models.Playlist
 import com.example.data.models.SearchResult
 import com.example.data.models.SharePlaylistRequest
 import com.example.data.models.Song
+import com.example.data.models.ExternalTrack
 import com.example.data.models.UpdatePlaylistRequest
 import com.example.lyrics.LyricsFormatUtils
 import com.example.lyrics.LyricsParser
@@ -278,6 +279,18 @@ class MusicRepository(
     }
 
     val allPlaylists: Flow<List<Playlist>> = musicDao.getAllPlaylists().map { list -> list.map { it.toPlaylist() } }
+
+    /** Resolve a newly indexed download directly from the authoritative server catalogue. */
+    suspend fun findRemoteSongForExternalTrack(track: ExternalTrack, excludedIds: Set<String> = emptySet()): Song? = withContext(Dispatchers.IO) {
+        val titleQuery = track.title.trim().take(100)
+        if (titleQuery.length < 2) return@withContext null
+        val page = apiService.getSongs(query = titleQuery, limit = 100)
+        val match = page.items.firstOrNull { song ->
+            song.id !in excludedIds && isSameExternalTrack(song, track)
+        } ?: return@withContext null
+        musicDao.upsertSongs(listOf(match.toEntity()))
+        match
+    }
 
     suspend fun getSongById(id: String): Song? = withContext(Dispatchers.IO) {
         val trimmedId = id.trim()
@@ -1075,7 +1088,7 @@ class MusicRepository(
             val (remoteSongs, isCompleteSync, remoteFavorites, remoteAlbums, remoteArtists, remotePlaylists) = coroutineScope {
                 // Do not download the complete song catalogue into Room. Browsing and search
                 // are served by pagedSongs() and searchInstant(); Room remains a small cache.
-                val songsDeferred = async { Pair<List<Song>?>(null, false) }
+                val songsDeferred = async { Pair<List<Song>?, Boolean>(null, false) }
                 val favoritesDeferred = async {
                     try {
                         apiService.getFavorites()
