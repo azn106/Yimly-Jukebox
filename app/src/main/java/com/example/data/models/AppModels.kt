@@ -42,6 +42,20 @@ sealed class AuthState {
 }
 
 @JsonClass(generateAdapter = true)
+data class InstantSearchSuggestion(
+    @Json(name = "type") val type: String,
+    @Json(name = "id") val id: String,
+    @Json(name = "title") val title: String,
+    @Json(name = "subtitle") val subtitle: String = "",
+    @Json(name = "artworkUrl") val artworkUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class InstantSearchResponse(
+    @Json(name = "items") val items: List<InstantSearchSuggestion> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
 data class SearchResult(
     @Json(name = "songs") val songs: List<Song> = emptyList(),
     @Json(name = "artists") val artists: List<Artist> = emptyList(),
