@@ -165,7 +165,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text("Username or Email") },
+                        label = { Text("Username") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = YimlyPink) },
                         singleLine = true,
                         modifier = Modifier
