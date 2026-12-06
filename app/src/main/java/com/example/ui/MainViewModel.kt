@@ -109,6 +109,7 @@ class MainViewModel(
 
     fun refreshCatalogue() {
         catalogueRefreshVersion.value = catalogueRefreshVersion.value + 1L
+        musicRepository.refreshCatalogue()
     }
 
     fun setCatalogueSort(sort: String, order: String = catalogueOrderState.value) {
