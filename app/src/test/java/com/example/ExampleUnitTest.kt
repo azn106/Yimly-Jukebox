@@ -2,6 +2,7 @@ package com.example
 
 import org.junit.Assert.*
 import com.example.data.models.Song
+import com.example.data.models.Playlist
 import org.junit.Test
 
 /**
@@ -26,5 +27,16 @@ class ExampleUnitTest {
 
     assertTrue(song.isInstrumentalTrack)
     assertTrue(song.audioUrl.endsWith("/api/songs/42/audio?variant=instrumental"))
+  }
+
+  @Test
+  fun playlistCoverAcceptsYimzoRelativeArtworkRoute() {
+    val playlist = Playlist(
+      id = "7",
+      name = "Community mix",
+      rawCoverUrl = "/api/playlists/7/cover"
+    )
+
+    assertEquals("/api/playlists/7/cover", playlist.coverUrl)
   }
 }
