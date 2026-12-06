@@ -391,7 +391,8 @@ data class FavoritesResponse(@Json(name = "songIds") val songIds: List<Long>)
 @JsonClass(generateAdapter = true)
 data class SongPageResponse(
     @Json(name = "items") val items: List<Song>,
-    @Json(name = "total") val total: Int
+    @Json(name = "total") val total: Int,
+    @Json(name = "nextCursor") val nextCursor: String? = null
 )
 
 
