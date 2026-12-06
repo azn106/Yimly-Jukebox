@@ -50,7 +50,8 @@ class PlaybackManager(
     val preferencesManager: PreferencesManager,
     val snapshotRepository: PlaybackSnapshotRepository,
     val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val sharedNetworkModule: NetworkModule? = null
 ) {
     constructor(context: Context) : this(
         context = context,
@@ -142,8 +143,10 @@ class PlaybackManager(
         }
         return synchronized(playerInitLock) {
             _player?.let { return it }
-            val networkModule = NetworkModule(preferencesManager, scope = coroutineScope)
-            val dataSourceFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(networkModule.mediaOkHttpClient)
+            // Reuse the application's authenticated client. The API accepts the user's
+            // bearer session on audio requests, avoiding expiring per-queue-item tickets.
+            val mediaNetwork = sharedNetworkModule ?: NetworkModule(preferencesManager, scope = coroutineScope)
+            val dataSourceFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(mediaNetwork.mediaOkHttpClient)
             val newPlayer = ExoPlayer.Builder(context)
                 .setLooper(mainLooper)
                 .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory))
