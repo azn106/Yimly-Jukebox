@@ -761,6 +761,22 @@ class MusicRepository(
             )
         }
 
+        // If the server only has line-synced LRC, cache it under the eLRC
+        // selection as a line-sync fallback too. The parser will not invent word
+        // timestamps, and subsequent mode switches won't refetch the same file.
+        if (remoteElrc == null && remoteLrc != null &&
+            !LyricsFormatUtils.hasWordTimingTags(remoteLrc!!)
+        ) {
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.ELRC.name,
+                    rawLyrics = remoteLrc!!,
+                    filePath = song.effectiveLrcPath
+                )
+            )
+        }
+
         // If an older server has stored word timestamps in its LRC field, preserve
         // them as eLRC too while still producing a clean LRC representation.
         if (remoteElrc == null && remoteLrc != null &&
