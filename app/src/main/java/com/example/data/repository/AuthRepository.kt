@@ -77,6 +77,8 @@ class AuthRepository(
         coroutineScope.launch {
             val token = preferencesManager.authTokenFlow.firstOrNull()
             if (!token.isNullOrBlank()) {
+                // Make the restored token immediately available to the synchronous OkHttp interceptor.
+                AuthTokenHolder.token = token
                 validatePersistedSession(token)
             }
         }
