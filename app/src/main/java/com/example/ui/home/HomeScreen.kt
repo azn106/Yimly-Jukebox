@@ -447,7 +447,7 @@ fun HomeScreen(
 
         // 10. Server-paged song catalogue. Paging requests the next cursor as the
         // user approaches the end; only a bounded window is held by Paging 3.
-        if (pagedSongs.itemCount > 0 || pagedSongs.loadState.refresh is LoadState.Loading) {
+        if (pagedSongs.itemCount > 0 || pagedSongs.loadState.refresh is LoadState.Loading || pagedSongs.loadState.refresh is LoadState.Error) {
             item {
                 SectionHeader(title = "Songs")
             }
@@ -471,6 +471,13 @@ fun HomeScreen(
             }
             if (pagedSongs.loadState.append is LoadState.Loading) {
                 item { androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.padding(20.dp)) }
+            }
+            if (pagedSongs.loadState.refresh is LoadState.Error) {
+                item {
+                    TextButton(onClick = { pagedSongs.retry() }) {
+                        Text("Couldn't load songs. Tap to retry.", color = TextSecondaryDark)
+                    }
+                }
             }
             if (pagedSongs.loadState.append is LoadState.Error) {
                 item {
