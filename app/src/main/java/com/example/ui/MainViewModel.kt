@@ -592,26 +592,14 @@ class MainViewModel(
         var lastSyncError: Throwable? = null
         for (syncAttempt in 1..8) {
             kotlinx.coroutines.delay(downloaderIndexingDelayMs)
-            try {
-                val result = musicRepository.syncWithBackend()
-                if (result.isFailure) lastSyncError = result.exceptionOrNull()
+            val newSong = try {
+                musicRepository.findRemoteSongForExternalTrack(track, preExistingIds)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 lastSyncError = e
-                android.util.Log.w("MainViewModel", "Library sync attempt $syncAttempt failed while indexing ${track.title}", e)
-            }
-
-            val currentSongs = try {
-                musicRepository.getAllSongsSnapshot()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                lastSyncError = e
-                emptyList()
-            }
-            val newSong = currentSongs.firstOrNull { song ->
-                song.id !in preExistingIds && MusicRepository.isSameExternalTrack(song, track)
+                android.util.Log.w("MainViewModel", "Remote catalogue lookup attempt $syncAttempt failed while indexing ${track.title}", e)
+                null
             }
 
             if (newSong != null) {
