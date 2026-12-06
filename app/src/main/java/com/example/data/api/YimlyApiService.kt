@@ -15,6 +15,7 @@ import com.example.data.models.SharePlaylistRequest
 import com.example.data.models.Song
 import com.example.data.models.UpdatePlaylistRequest
 import com.example.data.models.UserProfile
+import com.example.data.models.UserLookupResponse
 import com.example.data.models.YimlySession
 import okhttp3.ResponseBody
 import retrofit2.http.Body
