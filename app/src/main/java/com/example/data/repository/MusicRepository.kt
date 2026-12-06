@@ -1071,65 +1071,6 @@ class MusicRepository(
         }
     }
 
-    private suspend fun fetchAllRemoteSongs(): Pair<List<Song>?, Boolean> {
-        val collected = mutableListOf<Song>()
-        var offset = 0
-        var expectedTotal: Int? = null
-        val pageSize = 500
-
-        try {
-            do {
-                val page = apiService.getSongs(limit = pageSize, offset = offset)
-                if (expectedTotal == null) {
-                    expectedTotal = page.total
-                } else if (page.total != expectedTotal) {
-                    Log.w("MusicRepository", "Song catalogue total changed during pagination; preserving cached library.")
-                    return Pair(null, false)
-                }
-
-                if (page.items.isEmpty() && offset < (expectedTotal ?: 0)) {
-                    Log.w("MusicRepository", "Song catalogue returned an incomplete page at offset=$offset; preserving cached library.")
-                    return Pair(null, false)
-                }
-
-                collected.addAll(page.items)
-                offset += page.items.size
-
-                if (page.items.size < pageSize && offset < (expectedTotal ?: 0)) {
-                    Log.w("MusicRepository", "Song catalogue page ended before the reported total; preserving cached library.")
-                    return Pair(null, false)
-                }
-            } while (offset < (expectedTotal ?: 0))
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            if (e is retrofit2.HttpException && e.code() == 401) {
-                Log.w("MusicRepository", "Unauthorized song catalogue request (HTTP 401); preserving cached library.")
-            } else {
-                Log.e("MusicRepository", "Failed to fetch complete song catalogue: ${e.message}", e)
-            }
-            return Pair(null, false)
-        }
-
-        val total = expectedTotal ?: 0
-        val uniqueSongs = collected
-            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
-            .distinctBy { it.id.trim() }
-
-        if (total == 0 || uniqueSongs.size != total) {
-            Log.w(
-                "MusicRepository",
-                "Song catalogue sync incomplete: reported=$total received=${collected.size} unique=${uniqueSongs.size}; preserving cached library."
-            )
-            return Pair(if (total == 0) emptyList() else null, false)
-        }
-
-        Log.i(
-            "MusicRepository",
-            "Fetched complete song catalogue: reported=$total received=${collected.size} unique=${uniqueSongs.size}"
-        )
-        return Pair(uniqueSongs, true)
-    }
     suspend fun syncWithBackend(): Result<Unit> = withContext(Dispatchers.IO) {
         // Remember-Me-off sessions live only in AuthRepository's in-memory state.
         // Resolve the active token through the same provider used by OkHttp.
@@ -1144,7 +1085,8 @@ class MusicRepository(
             val (remoteSongs, isCompleteSync, remoteFavorites, remoteAlbums, remoteArtists, remotePlaylists) = coroutineScope {
                 // Do not download the complete song catalogue into Room. Browsing and search
                 // are served by pagedSongs() and searchInstant(); Room remains a small cache.
-                val songsDeferred = async { Pair<List<Song>?, Boolean>(null, false) }
+                // The main catalogue is intentionally not synced into Room.
+                val songsResult = Pair<List<Song>?, Boolean>(null, false)
                 val favoritesDeferred = async { fetchFavoriteSongs() }
                 val albumsDeferred = async {
                     try {
@@ -1177,7 +1119,6 @@ class MusicRepository(
                     }
                 }
 
-                val songsResult = songsDeferred.await()
                 SyncBatch(
                     remoteSongs = songsResult.first,
                     isCompleteSync = songsResult.second,
