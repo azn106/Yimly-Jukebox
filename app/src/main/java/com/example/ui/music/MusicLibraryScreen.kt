@@ -29,6 +29,9 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +82,9 @@ import com.example.ui.theme.YimlyPink
 fun MusicLibraryScreen(
     allSongs: List<Song>,
     pagedSongs: LazyPagingItems<Song>,
+    catalogueSort: String,
+    catalogueOrder: String,
+    onCatalogueSortChange: (String, String) -> Unit,
     albums: List<Album>,
     artists: List<Artist>,
     playlists: List<Playlist>,
@@ -101,6 +107,7 @@ fun MusicLibraryScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showSortMenu by remember { mutableStateOf(false) }
     val tabTitles = listOf("Tracks", "Albums", "Artists", "Playlists", "Favorites")
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -279,6 +286,30 @@ fun MusicLibraryScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box {
+                                    TextButton(onClick = { showSortMenu = true }) {
+                                        Text("Sort: ${when (catalogueSort) { "recent" -> "Recently added"; "duration" -> "Duration"; else -> catalogueSort.replaceFirstChar { it.uppercase() } }}", color = YimlyPink)
+                                    }
+                                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                        listOf("title" to "Title", "artist" to "Artist", "album" to "Album", "recent" to "Recently added", "duration" to "Duration").forEach { (value, label) ->
+                                            DropdownMenuItem(
+                                                text = { Text(label) },
+                                                onClick = { onCatalogueSortChange(value, catalogueOrder); showSortMenu = false }
+                                            )
+                                        }
+                                    }
+                                }
+                                TextButton(onClick = { onCatalogueSortChange(catalogueSort, if (catalogueOrder == "asc") "desc" else "asc") }) {
+                                    Text(if (catalogueOrder == "asc") "A–Z ↑" else "Z–A ↓", color = TextSecondaryDark)
+                                }
+                            }
+                        }
                         if (pagedSongs.itemCount == 0 && pagedSongs.loadState.refresh !is LoadState.Loading) {
                             item {
                                 Box(
