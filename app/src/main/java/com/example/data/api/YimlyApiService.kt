@@ -90,6 +90,9 @@ interface YimlyApiService {
         @Body coverBody: okhttp3.RequestBody
     ): Playlist
 
+    @DELETE("api/playlists/{id}/cover")
+    suspend fun deletePlaylistCover(@Path("id") id: String): com.example.data.models.PlaylistResponse
+
     @DELETE("api/playlists/{id}")
     suspend fun deletePlaylist(@Path("id") id: String): Map<String, Any>
 

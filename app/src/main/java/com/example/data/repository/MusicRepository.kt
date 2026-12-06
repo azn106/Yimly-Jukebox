@@ -430,7 +430,12 @@ class MusicRepository(
                 val file = java.io.File(filePath)
                 if (file.exists() && file.isFile) {
                     imageBytes = file.readBytes()
-                    mimeType = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
+                    mimeType = when (file.extension.lowercase()) {
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "jpg", "jpeg" -> "image/jpeg"
+                        else -> throw java.io.IOException("Playlist covers must be JPEG, PNG, or WebP")
+                    }
                 }
             }
 
@@ -447,14 +452,7 @@ class MusicRepository(
             musicDao.insertPlaylist(freshUploaded.toEntity())
         } else {
             // Only clear the local artwork after the server confirms the change.
-            val playlist = existingPlaylist?.toPlaylist() ?: apiService.getPlaylistById(playlistId).playlist
-            val request = UpdatePlaylistRequest(
-                name = playlist.name,
-                description = playlist.description,
-                isPublic = playlist.isPublic,
-                coverUrl = null
-            )
-            val updatedRemote = apiService.updatePlaylist(playlistId, request).playlist
+            val updatedRemote = apiService.deletePlaylistCover(playlistId).playlist
             val freshRemote = updatedRemote.copy(
                 createdAt = existingPlaylist?.createdAt?.takeIf { it.isNotBlank() } ?: updatedRemote.createdAt
             )
