@@ -164,6 +164,8 @@ class MainViewModel(
     // Downloader State
     private val downloadingTrackKeys = mutableSetOf<String>()
     private val activeDownloadJobs = mutableSetOf<Job>()
+    private val activeDownloadJobsByKey = mutableMapOf<String, Job>()
+    private val activeDownloadServerJobIds = mutableMapOf<String, String>()
     private val completedTrackSongIdMap = mutableMapOf<String, String>()
     private val pendingPlaylistRequests = mutableMapOf<String, MutableList<String>>() // Key: track, Value: PlaylistIDs
     
@@ -176,10 +178,45 @@ class MainViewModel(
     private val _downloadStatusMap = MutableStateFlow<Map<String, String>>(emptyMap())
     val downloadStatusMap: StateFlow<Map<String, String>> = _downloadStatusMap.asStateFlow()
 
-    private fun trackActiveDownloadJob(job: Job) {
-        synchronized(activeDownloadJobs) { activeDownloadJobs.add(job) }
+    private fun trackActiveDownloadJob(job: Job, key: String) {
+        synchronized(activeDownloadJobs) {
+            activeDownloadJobs.add(job)
+            activeDownloadJobsByKey[key] = job
+        }
         job.invokeOnCompletion {
-            synchronized(activeDownloadJobs) { activeDownloadJobs.remove(job) }
+            synchronized(activeDownloadJobs) {
+                activeDownloadJobs.remove(job)
+                if (activeDownloadJobsByKey[key] === job) activeDownloadJobsByKey.remove(key)
+                activeDownloadServerJobIds.remove(key)
+            }
+        }
+    }
+
+    /** Cancels the Yimzo job first; local polling remains alive until the server confirms cancellation. */
+    fun cancelExternalDownload(track: com.example.data.models.ExternalTrack) {
+        val key = MusicRepository.externalTrackIdentity(track)
+        viewModelScope.launch {
+            val serverJobId = synchronized(activeDownloadJobs) { activeDownloadServerJobIds[key] }
+            if (serverJobId == null) {
+                val localJob = synchronized(activeDownloadJobs) { activeDownloadJobsByKey[key] }
+                if (localJob != null) {
+                    localJob.cancel()
+                } else {
+                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelled")
+                }
+                return@launch
+            }
+
+            _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+            try {
+                musicRepository.cancelDownloadJob(serverJobId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _downloadStatusMap.value = _downloadStatusMap.value +
+                    (key to "Failed: Could not cancel server download")
+                _uiMessage.value = "Could not cancel download: ${e.message ?: "Unknown error"}"
+            }
         }
     }
 
@@ -264,6 +301,8 @@ class MainViewModel(
                     onComplete?.invoke(null)
                     return@launch
                 }
+
+                synchronized(activeDownloadJobs) { activeDownloadServerJobIds[key] = jobId }
 
                 var isJobFinished = false
                 var isDownloadSuccessful = false
@@ -363,7 +402,7 @@ class MainViewModel(
                 }
             }
         }
-        trackActiveDownloadJob(job)
+        trackActiveDownloadJob(job, key)
         job.start()
     }
 
@@ -941,8 +980,9 @@ class MainViewModel(
             try {
                 preferencesManager.setSongLyricsOffset(songId, mode, offsetMs)
                 val isAdmin = userProfile.value?.isAdmin == true || userProfile.value?.role == "admin"
-                if (mode == LyricsFormatMode.LRC && isAdmin) {
-                    val result = musicRepository.updateLyricsOffset(songId, offsetMs)
+                if (isAdmin) {
+                    val format = if (mode == LyricsFormatMode.ELRC) "elrc" else "lrc"
+                    val result = musicRepository.updateLyricsOffset(songId, offsetMs, format)
                     if (result.isFailure) {
                         _uiMessage.value = "Offset saved on this device, but server sync failed: ${result.exceptionOrNull()?.message ?: "Unknown error"}"
                     }
