@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.data.datastore.PreferencesManager
 import com.example.data.datastore.ServerUrlConfig
 import com.example.data.models.Song
 
@@ -82,7 +81,7 @@ fun AutomaticPlaylistArtwork(
             }
             3 -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(model = albumCovers[0], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                    SongArtworkImage(albumCovers[0], null, Modifier.weight(1f).fillMaxHeight())
                     Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         SongArtworkImage(albumCovers[1], null, Modifier.weight(1f).fillMaxWidth())
                         SongArtworkImage(albumCovers[2], null, Modifier.weight(1f).fillMaxWidth())
@@ -92,8 +91,8 @@ fun AutomaticPlaylistArtwork(
             else -> { // 4 or more
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(modifier = Modifier.weight(1f)) {
-                        AsyncImage(model = albumCovers[0], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
-                        AsyncImage(model = albumCovers[1], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                        SongArtworkImage(albumCovers[0], null, Modifier.weight(1f).fillMaxHeight())
+                        SongArtworkImage(albumCovers[1], null, Modifier.weight(1f).fillMaxHeight())
                     }
                     Row(modifier = Modifier.weight(1f)) {
                         SongArtworkImage(albumCovers[2], null, Modifier.weight(1f).fillMaxHeight())
