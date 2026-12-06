@@ -296,10 +296,7 @@ data class LyricsOffsetResponse(
     @Json(name = "lyricOffset") val lyricOffset: Long
 )
 
-@JsonClass(generateAdapter = true)
-data class UpdateLyricsOffsetRequest(
-    @Json(name = "offset") val offset: Long
-)
+
 
 
 // Yimzo catalog response envelopes.
