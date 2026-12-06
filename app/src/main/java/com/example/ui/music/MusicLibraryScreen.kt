@@ -84,8 +84,8 @@ fun MusicLibraryScreen(
     catalogueSort: String,
     catalogueOrder: String,
     onCatalogueSortChange: (String, String) -> Unit,
-    albums: List<Album>,
-    artists: List<Artist>,
+    pagedAlbums: LazyPagingItems<Album>,
+    pagedArtists: LazyPagingItems<Artist>,
     playlists: List<Playlist>,
     favoriteSongs: List<Song>,
     currentSong: Song?,
@@ -360,7 +360,7 @@ fun MusicLibraryScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (albums.isEmpty()) {
+                        if (pagedAlbums.itemCount == 0 && pagedAlbums.loadState.refresh !is LoadState.Loading) {
                             item {
                                 Box(
                                     modifier = Modifier
@@ -382,7 +382,8 @@ fun MusicLibraryScreen(
                                 }
                             }
                         } else {
-                            items(albums) { album ->
+                            items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "library-album-$index" }) { index ->
+                                val album = pagedAlbums[index] ?: return@items
                                 YimlyCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -453,7 +454,7 @@ fun MusicLibraryScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (artists.isEmpty()) {
+                        if (pagedArtists.itemCount == 0 && pagedArtists.loadState.refresh !is LoadState.Loading) {
                             item {
                                 Box(
                                     modifier = Modifier
@@ -475,7 +476,8 @@ fun MusicLibraryScreen(
                                 }
                             }
                         } else {
-                            items(artists) { artist ->
+                            items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "library-artist-$index" }) { index ->
+                                val artist = pagedArtists[index] ?: return@items
                                 YimlyCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
