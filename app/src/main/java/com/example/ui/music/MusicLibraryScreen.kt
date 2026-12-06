@@ -305,7 +305,7 @@ fun MusicLibraryScreen(
                                     }
                                 }
                                 TextButton(onClick = { onCatalogueSortChange(catalogueSort, if (catalogueOrder == "asc") "desc" else "asc") }) {
-                                    Text(if (catalogueOrder == "asc") "A–Z ↑" else "Z–A ↓", color = TextSecondaryDark)
+                                    Text(when (catalogueSort) { "recent" -> if (catalogueOrder == "asc") "Oldest ↑" else "Newest ↓"; "duration" -> if (catalogueOrder == "asc") "Shortest ↑" else "Longest ↓"; else -> if (catalogueOrder == "asc") "A–Z ↑" else "Z–A ↓" }, color = TextSecondaryDark)
                                 }
                             }
                         }
