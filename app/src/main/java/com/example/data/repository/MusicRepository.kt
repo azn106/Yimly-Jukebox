@@ -50,6 +50,23 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.ResponseBody
 
+internal fun selectLyricsContent(
+    lrc: String?,
+    elrc: String?,
+    mode: LyricsFormatMode
+): String? = when (mode) {
+    LyricsFormatMode.ELRC -> elrc?.takeIf { it.isNotBlank() } ?: lrc?.takeIf { it.isNotBlank() }
+    LyricsFormatMode.LRC -> {
+        val standard = lrc?.takeIf { it.isNotBlank() }
+        when {
+            standard != null && LyricsFormatUtils.hasWordTimingTags(standard) ->
+                LyricsFormatUtils.convertElrcToLrc(standard)
+            standard != null -> standard
+            else -> elrc?.takeIf { it.isNotBlank() }?.let(LyricsFormatUtils::convertElrcToLrc)
+        }
+    }
+}
+
 private data class SyncBatch(
     val remoteSongs: List<Song>?,
     val isCompleteSync: Boolean,
@@ -673,60 +690,153 @@ class MusicRepository(
         allowSongFallback: Boolean = true
     ): LyricsData = withContext(Dispatchers.IO) {
         val cleanSongId = song.id.trim()
-        val cachedResource = musicDao.getLyricResource(cleanSongId, formatMode.name)
-        if (cachedResource != null && cachedResource.rawLyrics.isNotBlank()) {
+        val otherFormat = if (formatMode == LyricsFormatMode.ELRC) {
+            LyricsFormatMode.LRC
+        } else {
+            LyricsFormatMode.ELRC
+        }
+
+        suspend fun parseCached(format: LyricsFormatMode): LyricsData? {
+            val cached = musicDao.getLyricResource(cleanSongId, format.name)
+                ?.rawLyrics
+                ?.takeIf { it.isNotBlank() }
+                ?: return null
+            val normalized = if (
+                formatMode == LyricsFormatMode.LRC &&
+                LyricsFormatUtils.hasWordTimingTags(cached)
+            ) LyricsFormatUtils.convertElrcToLrc(cached) else cached
             val parsed = LyricsParser.parse(
-                rawText = cachedResource.rawLyrics,
+                rawText = normalized,
                 songId = cleanSongId,
                 songDurationMs = song.durationMs,
                 mode = formatMode
             )
-            if (parsed.lines.isNotEmpty()) {
-                return@withContext parsed
-            }
+            return parsed.takeIf { it.lines.isNotEmpty() }
         }
 
-        // Fetch from API
-        var rawRemote: String? = null
+        parseCached(formatMode)?.let { return@withContext it }
+
+        // Always retrieve both formats from Yimzo. Do not treat an LRC fallback as
+        // an eLRC file or overwrite one format's cache with the other.
+        var remoteLrc: String? = null
+        var remoteElrc: String? = null
         try {
             val response = apiService.getLyrics(cleanSongId)
-            rawRemote = if (formatMode == LyricsFormatMode.ELRC) response.elrc ?: response.lrc else response.lrc ?: response.elrc
+            remoteLrc = response.lrc?.takeIf { it.isNotBlank() }
+            remoteElrc = response.elrc?.takeIf { it.isNotBlank() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            Log.w("MusicRepository", "Failed to fetch lyrics for $cleanSongId; using cached song lyrics", e)
+            Log.w("MusicRepository", "Failed to fetch lyrics for $cleanSongId; trying local lyric cache", e)
         }
 
-        val rawTextToUse = if (!rawRemote.isNullOrBlank()) rawRemote else song.lyricsText.takeIf { allowSongFallback }
+        if (remoteElrc != null) {
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.ELRC.name,
+                    rawLyrics = remoteElrc!!,
+                    filePath = song.effectiveElrcPath ?: song.effectiveLrcPath
+                )
+            )
+        }
+        if (remoteLrc != null) {
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.LRC.name,
+                    rawLyrics = remoteLrc!!,
+                    filePath = song.effectiveLrcPath
+                )
+            )
+        } else if (remoteElrc != null) {
+            // eLRC can always be rendered as ordinary line-synchronised LRC.
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.LRC.name,
+                    rawLyrics = LyricsFormatUtils.convertElrcToLrc(remoteElrc!!),
+                    filePath = song.effectiveLrcPath ?: song.effectiveElrcPath
+                )
+            )
+        }
+
+        // If the server only has line-synced LRC, cache it under the eLRC
+        // selection as a line-sync fallback too. The parser will not invent word
+        // timestamps, and subsequent mode switches won't refetch the same file.
+        if (remoteElrc == null && remoteLrc != null &&
+            !LyricsFormatUtils.hasWordTimingTags(remoteLrc!!)
+        ) {
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.ELRC.name,
+                    rawLyrics = remoteLrc!!,
+                    filePath = song.effectiveLrcPath
+                )
+            )
+        }
+
+        // If an older server has stored word timestamps in its LRC field, preserve
+        // them as eLRC too while still producing a clean LRC representation.
+        if (remoteElrc == null && remoteLrc != null &&
+            LyricsFormatUtils.hasWordTimingTags(remoteLrc!!)
+        ) {
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.ELRC.name,
+                    rawLyrics = remoteLrc!!,
+                    filePath = song.effectiveElrcPath ?: song.effectiveLrcPath
+                )
+            )
+            musicDao.insertLyricResource(
+                LyricResourceEntity(
+                    songId = cleanSongId,
+                    format = LyricsFormatMode.LRC.name,
+                    rawLyrics = LyricsFormatUtils.convertElrcToLrc(remoteLrc!!),
+                    filePath = song.effectiveLrcPath
+                )
+            )
+        }
+
+        val selectedRemote = selectLyricsContent(remoteLrc, remoteElrc, formatMode)
+        val cachedFallback = if (selectedRemote.isNullOrBlank()) {
+            musicDao.getLyricResource(cleanSongId, otherFormat.name)
+                ?.rawLyrics
+                ?.takeIf { it.isNotBlank() }
+        } else null
+        val fallbackText = if (!cachedFallback.isNullOrBlank()) {
+            if (formatMode == LyricsFormatMode.LRC &&
+                LyricsFormatUtils.hasWordTimingTags(cachedFallback)
+            ) LyricsFormatUtils.convertElrcToLrc(cachedFallback) else cachedFallback
+        } else {
+            song.lyricsText.takeIf { allowSongFallback }
+        }
+        val rawTextToUse = selectedRemote?.takeIf { it.isNotBlank() } ?: fallbackText
 
         if (!rawTextToUse.isNullOrBlank()) {
             val hasWordTags = LyricsFormatUtils.hasWordTimingTags(rawTextToUse)
-            val isElrc = hasWordTags ||
-                LyricsFormatUtils.isElrcFile(song.effectiveElrcPath) ||
-                LyricsFormatUtils.isElrcFile(song.effectiveLrcPath)
-
-            // Cache separately for ELRC and LRC without overwriting each other
-            if (isElrc && hasWordTags) {
-                // Real eLRC available
+            if (hasWordTags) {
                 musicDao.insertLyricResource(
                     LyricResourceEntity(
                         songId = cleanSongId,
                         format = LyricsFormatMode.ELRC.name,
                         rawLyrics = rawTextToUse,
-                        filePath = song.effectiveElrcPath ?: song.effectiveLrcPath                    )
-                )
-                // Clean standard LRC without word tags
-                val strippedLrc = LyricsFormatUtils.convertElrcToLrc(rawTextToUse)
-                musicDao.insertLyricResource(
-                    LyricResourceEntity(
-                        songId = cleanSongId,
-                        format = LyricsFormatMode.LRC.name,
-                        rawLyrics = strippedLrc,
-                        filePath = song.effectiveLrcPath ?: song.effectiveElrcPath
+                        filePath = song.effectiveElrcPath ?: song.effectiveLrcPath
                     )
                 )
-            } else {
-                // Only standard LRC available
+                if (remoteLrc == null) {
+                    musicDao.insertLyricResource(
+                        LyricResourceEntity(
+                            songId = cleanSongId,
+                            format = LyricsFormatMode.LRC.name,
+                            rawLyrics = LyricsFormatUtils.convertElrcToLrc(rawTextToUse),
+                            filePath = song.effectiveLrcPath
+                        )
+                    )
+                }
+            } else if (remoteLrc == null && remoteElrc == null) {
                 musicDao.insertLyricResource(
                     LyricResourceEntity(
                         songId = cleanSongId,
@@ -737,13 +847,12 @@ class MusicRepository(
                 )
             }
 
-            val parsed = LyricsParser.parse(
+            return@withContext LyricsParser.parse(
                 rawText = rawTextToUse,
                 songId = cleanSongId,
                 songDurationMs = song.durationMs,
                 mode = formatMode
             )
-            return@withContext parsed
         }
 
         LyricsParser.parse(
@@ -753,6 +862,7 @@ class MusicRepository(
             mode = formatMode
         )
     }
+
 
     suspend fun getLyricsText(songId: String): String = withContext(Dispatchers.IO) {
         try {

@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlayHistoryEntity::class,
         LyricResourceEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class YimlyDatabase : RoomDatabase() {
@@ -56,6 +56,18 @@ abstract class YimlyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `albumArtworkUrl` TEXT")
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `artistArtworkUrl` TEXT")
+                // Earlier Room versions stored the first resolved fallback in
+                // explicitArtworkUrl. Recover its type so a later source can still
+                // be tried if the cached URL is no longer available.
+                db.execSQL("UPDATE `songs` SET `albumArtworkUrl` = `explicitArtworkUrl`, `explicitArtworkUrl` = NULL WHERE `explicitArtworkUrl` LIKE '%/api/albums/%'")
+                db.execSQL("UPDATE `songs` SET `artistArtworkUrl` = `explicitArtworkUrl`, `explicitArtworkUrl` = NULL WHERE `explicitArtworkUrl` LIKE '%/api/artists/%'")
+            }
+        }
+
         fun getDatabase(context: Context): YimlyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -63,7 +75,7 @@ abstract class YimlyDatabase : RoomDatabase() {
                     YimlyDatabase::class.java,
                     "yimly_database"
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration(true)
                     .fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
                     .fallbackToDestructiveMigrationOnDowngrade(true)

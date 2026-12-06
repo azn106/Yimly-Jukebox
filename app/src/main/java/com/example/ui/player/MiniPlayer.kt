@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.playback.PlaybackInfo
 import com.example.ui.components.YimlyMicIcon
+import com.example.ui.components.SongArtworkImage
 import com.example.ui.theme.SurfaceBorderDark
 import com.example.ui.theme.SurfaceElevatedDark
 import com.example.ui.theme.TextPrimaryDark
@@ -128,14 +129,11 @@ fun MiniPlayer(
                         .background(SurfaceBorderDark),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!song.artworkUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = song.artworkUrl,
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
+                    SongArtworkImage(
+                        song = song,
+                        contentDescription = song.title,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                         YimlyMicIcon(
                             tint = TextSecondaryDark,
                             modifier = Modifier.size(22.dp)

@@ -7,13 +7,15 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.data.datastore.PreferencesManager
 import com.example.data.datastore.ServerUrlConfig
 import com.example.data.models.Song
 
@@ -42,12 +44,14 @@ fun PlaylistArtwork(
     val resolvedCover = remember(coverUrl, activeServerUrl) {
         coverUrl.resolveCoverUrl(activeServerUrl)
     }
-    if (!resolvedCover.isNullOrEmpty()) {
+    var customCoverFailed by remember(resolvedCover) { mutableStateOf(false) }
+    if (!resolvedCover.isNullOrEmpty() && !customCoverFailed) {
         AsyncImage(
             model = resolvedCover,
             contentDescription = "Playlist Cover",
             modifier = modifier,
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            onError = { customCoverFailed = true }
         )
     } else {
         AutomaticPlaylistArtwork(songs = songs, modifier = modifier)
@@ -59,7 +63,7 @@ fun AutomaticPlaylistArtwork(
     songs: List<Song>,
     modifier: Modifier = Modifier
 ) {
-    val albumCovers = songs.mapNotNull { it.artworkUrl }.take(4)
+    val albumCovers = songs.filter { it.artworkCandidates.isNotEmpty() }.take(4)
 
     Box(modifier = modifier.background(Color.DarkGray), contentAlignment = Alignment.Center) {
         when (albumCovers.size) {
@@ -67,37 +71,32 @@ fun AutomaticPlaylistArtwork(
                 Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.LightGray, modifier = Modifier.size(48.dp))
             }
             1 -> {
-                AsyncImage(
-                    model = albumCovers[0],
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                SongArtworkImage(albumCovers[0], null, Modifier.fillMaxSize())
             }
             2 -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(model = albumCovers[0], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
-                    AsyncImage(model = albumCovers[1], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                    SongArtworkImage(albumCovers[0], null, Modifier.weight(1f).fillMaxHeight())
+                    SongArtworkImage(albumCovers[1], null, Modifier.weight(1f).fillMaxHeight())
                 }
             }
             3 -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(model = albumCovers[0], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                    SongArtworkImage(albumCovers[0], null, Modifier.weight(1f).fillMaxHeight())
                     Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        AsyncImage(model = albumCovers[1], contentDescription = null, modifier = Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Crop)
-                        AsyncImage(model = albumCovers[2], contentDescription = null, modifier = Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Crop)
+                        SongArtworkImage(albumCovers[1], null, Modifier.weight(1f).fillMaxWidth())
+                        SongArtworkImage(albumCovers[2], null, Modifier.weight(1f).fillMaxWidth())
                     }
                 }
             }
             else -> { // 4 or more
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(modifier = Modifier.weight(1f)) {
-                        AsyncImage(model = albumCovers[0], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
-                        AsyncImage(model = albumCovers[1], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                        SongArtworkImage(albumCovers[0], null, Modifier.weight(1f).fillMaxHeight())
+                        SongArtworkImage(albumCovers[1], null, Modifier.weight(1f).fillMaxHeight())
                     }
                     Row(modifier = Modifier.weight(1f)) {
-                        AsyncImage(model = albumCovers[2], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
-                        AsyncImage(model = albumCovers[3], contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                        SongArtworkImage(albumCovers[2], null, Modifier.weight(1f).fillMaxHeight())
+                        SongArtworkImage(albumCovers[3], null, Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }

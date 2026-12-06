@@ -281,6 +281,36 @@ fun AnimatedEqualizer(
     }
 }
 
+/**
+ * Shared artwork renderer for library cards, mini/full player and queue rows.
+ * If the preferred song/album image is missing or returns an error, try the next
+ * source supplied by Yimzo before showing the placeholder.
+ */
+@Composable
+fun SongArtworkImage(
+    song: Song,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    placeholder: @Composable () -> Unit = {}
+) {
+    val candidates = song.artworkCandidates
+    var candidateIndex by remember(song.id, candidates) { mutableStateOf(0) }
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (candidateIndex in candidates.indices) {
+            AsyncImage(
+                model = candidates[candidateIndex],
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                onError = { candidateIndex = (candidateIndex + 1).coerceAtMost(candidates.size) }
+            )
+        } else {
+            placeholder()
+        }
+    }
+}
+
 @Composable
 fun SongItemRow(
     song: Song,
@@ -374,14 +404,11 @@ fun SongItemRow(
                     .border(0.8.dp, SurfaceBorderDark, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (!song.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = song.artworkUrl,
-                        contentDescription = "Song artwork",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
+                SongArtworkImage(
+                    song = song,
+                    contentDescription = "Song artwork",
+                    modifier = Modifier.fillMaxSize()
+                ) {
                     YimlyMicIcon(
                         tint = TextSecondaryDark,
                         modifier = Modifier.size(22.dp)
