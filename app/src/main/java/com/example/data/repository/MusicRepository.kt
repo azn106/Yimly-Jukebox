@@ -461,7 +461,7 @@ class MusicRepository(
     }
 
     suspend fun addSongToPlaylist(playlistId: String, songId: String) = withContext(Dispatchers.IO) {
-        apiService.addSongToPlaylist(playlistId, AddPlaylistSongRequest(songId = songId))
+        apiService.addSongToPlaylist(playlistId, AddPlaylistSongRequest(songIds = listOf(songId.toLong())))
         val refreshResult = refreshPlaylistDetail(playlistId, force = true)
         if (refreshResult.isFailure) {
             Log.w(
