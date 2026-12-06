@@ -1,6 +1,9 @@
 package com.example.data.repository
 
 import com.example.data.api.YimlyApiService
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import com.example.data.datastore.PreferencesManager
 import com.example.data.datastore.ServerUrlConfig
 import com.example.data.db.LyricResourceEntity
@@ -95,6 +98,19 @@ class MusicRepository(
 ) {
 
     private val playlistLastSyncTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun pagedSongs(sort: String = "title", order: String = "asc"): Flow<PagingData<Song>> =
+        Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false,
+                maxSize = 100
+            ),
+            pagingSourceFactory = { CataloguePagingSource(apiService, sort, order) }
+        ).flow
+
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun networkConnectivityFlow(): Flow<Boolean> = callbackFlow {
