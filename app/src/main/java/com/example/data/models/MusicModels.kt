@@ -335,3 +335,11 @@ data class SongPageResponse(
     @Json(name = "items") val items: List<Song>,
     @Json(name = "total") val total: Int
 )
+
+
+@JsonClass(generateAdapter = true)
+data class StreamTicketResponse(
+    @Json(name = "ticket") val ticket: String,
+    @Json(name = "expiresAt") val expiresAt: String,
+    @Json(name = "songId") val songId: Long
+)
