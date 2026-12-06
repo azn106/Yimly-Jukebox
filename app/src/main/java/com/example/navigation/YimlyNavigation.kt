@@ -523,6 +523,7 @@ fun YimlyNavigation(
                             onAddToNowPlaying = { song -> viewModel.addToQueue(song) },
                             onAddToPlaylist = { song -> songToAddToPlaylist = song },
                             onDownloadExternalSong = { track -> viewModel.downloadExternalTrack(track) },
+                            onCancelExternalDownload = { track -> viewModel.cancelExternalDownload(track) },
                             onAddExternalSongToPlaylist = { track ->
                                 externalTrackToAddToPlaylist = track
                             },
