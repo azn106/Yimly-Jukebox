@@ -501,6 +501,9 @@ fun YimlyNavigation(
                             onAddToQueue = { song -> viewModel.addToQueue(song) },
                             onAddToNowPlaying = { song -> viewModel.addToQueue(song) },
                             onAddToPlaylist = { song -> songToAddToPlaylist = song },
+                            isAdmin = isAdmin || userProfile?.isAdmin == true || userProfile?.role.equals("administrator", ignoreCase = true) || userProfile?.role.equals("admin", ignoreCase = true),
+                            onDeleteSong = { songId -> viewModel.deleteSong(songId) },
+                            onDeleteLrc = { songId -> viewModel.deleteLrc(songId) },
                             onCreatePlaylist = { name, desc, isPublic -> viewModel.createPlaylist(name, desc, isPublic) }
                         )
                     }
