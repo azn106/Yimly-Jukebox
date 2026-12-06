@@ -52,16 +52,27 @@ data class SearchResult(
 
 @JsonClass(generateAdapter = true)
 data class ExternalTrack(
+    @Json(name = "id") val id: String? = null,
     @Json(name = "title") val title: String,
     @Json(name = "artist") val artist: String = "",
+    @Json(name = "artists") val artists: List<String> = emptyList(),
     @Json(name = "album") val album: String = "",
+    @Json(name = "albumArtist") val albumArtist: String? = null,
     @Json(name = "duration") val durationSeconds: Long = 0L,
     @Json(name = "artworkUrl") val artworkUrl: String? = null,
     @Json(name = "releaseYear") val releaseYear: Int? = null,
+    @Json(name = "releaseDate") val releaseDate: String? = null,
     @Json(name = "trackNumber") val trackNumber: Int? = null,
+    @Json(name = "totalTracks") val totalTracks: Int? = null,
     @Json(name = "discNumber") val discNumber: Int? = null,
+    @Json(name = "genre") val genre: String? = null,
+    @Json(name = "isrc") val isrc: String? = null,
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "spotifyUrl") val spotifyUrl: String? = null,
+    @Json(name = "youtubeUrl") val youtubeUrl: String? = null,
     @Json(name = "sourceUrl") val sourceUrl: String? = null,
     @Json(name = "spotifyId") val spotifyId: String? = null,
+    @Json(name = "provenance") val provenance: String? = null,
     @Json(name = "type") val type: String? = null
 ) {
     val durationMs: Long
@@ -76,14 +87,16 @@ data class ExternalTrack(
 
 @JsonClass(generateAdapter = true)
 data class DownloaderResolveRequest(
-    @Json(name = "urlOrQuery") val urlOrQuery: String,
-    @Json(name = "offset") val offset: Int? = null
+    @Json(name = "query") val query: String,
+    @Json(name = "limit") val limit: Int = 10,
+    @Json(name = "offset") val offset: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
 data class DownloaderResolveResponse(
     @Json(name = "tracks") val tracks: List<ExternalTrack> = emptyList(),
-    @Json(name = "type") val type: String? = null
+    @Json(name = "hasMore") val hasMore: Boolean = false,
+    @Json(name = "nextOffset") val nextOffset: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
@@ -95,12 +108,12 @@ data class DownloaderStartRequest(
 
 @JsonClass(generateAdapter = true)
 data class DownloaderStartResponse(
-    @Json(name = "jobId") val jobId: String,
-    @Json(name = "message") val message: String? = null,
-    @Json(name = "totalTracks") val totalTracks: Int = 0,
-    @Json(name = "libraryName") val libraryName: String? = null,
-    @Json(name = "libraryPath") val libraryPath: String? = null
-)
+    @Json(name = "job") val job: DownloaderJobResponse,
+    @Json(name = "tracks") val tracks: List<DownloaderJobTrack> = emptyList()
+) {
+    val jobId: String get() = job.id
+    val totalTracks: Int get() = job.totalTracks
+}
 
 @JsonClass(generateAdapter = true)
 data class DownloaderJobTrack(
@@ -114,14 +127,22 @@ data class DownloaderJobTrack(
 
 @JsonClass(generateAdapter = true)
 data class DownloaderJobResponse(
-    @Json(name = "id") val id: String? = null,
-    @Json(name = "jobId") val rawJobId: String? = null,
-    @Json(name = "status") val status: String = "running",
+    @Json(name = "id") val id: String = "",
+    @Json(name = "query") val query: String? = null,
+    @Json(name = "status") val status: String = "queued",
+    @Json(name = "progress") val progress: Int = 0,
+    @Json(name = "errorMessage") val errorMessage: String? = null,
+    @Json(name = "createdAt") val createdAt: String? = null,
+    @Json(name = "totalTracks") val totalTracks: Int = 0,
     @Json(name = "tracks") val tracks: List<DownloaderJobTrack> = emptyList()
 ) {
-    val jobId: String
-        get() = rawJobId ?: id ?: ""
+    val jobId: String get() = id
 }
+
+@JsonClass(generateAdapter = true)
+data class DownloaderJobsResponse(
+    @Json(name = "jobs") val jobs: List<DownloaderJobResponse> = emptyList()
+)
 
 @JsonClass(generateAdapter = true)
 data class DownloaderSettingsResponse(

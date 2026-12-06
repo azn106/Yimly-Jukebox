@@ -551,13 +551,9 @@ class MusicRepository(
         }
     }
 
-    suspend fun getDownloaderSettings(): com.example.data.models.DownloaderSettingsResponse = withContext(Dispatchers.IO) {
-        apiService.getDownloaderSettings()
-    }
-
     suspend fun resolveExternalTracks(query: String): List<com.example.data.models.ExternalTrack> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.resolveDownloader(com.example.data.models.DownloaderResolveRequest(urlOrQuery = query))
+            val response = apiService.resolveDownloader(com.example.data.models.DownloaderResolveRequest(query = query))
             response.tracks
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -576,11 +572,12 @@ class MusicRepository(
     }
 
     suspend fun getDownloadJob(jobId: String): com.example.data.models.DownloaderJobResponse = withContext(Dispatchers.IO) {
-        apiService.getDownloadJob(jobId)
+        apiService.getDownloadJobs().jobs.firstOrNull { it.id == jobId }
+            ?: throw IOException("Download job $jobId was not found in the current user's job list")
     }
 
-    suspend fun retryDownloadJob(jobId: String): Map<String, Any> = withContext(Dispatchers.IO) {
-        apiService.retryDownloadJob(jobId)
+    suspend fun cancelDownloadJob(jobId: String): Map<String, Any> = withContext(Dispatchers.IO) {
+        apiService.cancelDownloadJob(jobId)
     }
 
     fun searchFlow(query: String): Flow<SearchResult> {
