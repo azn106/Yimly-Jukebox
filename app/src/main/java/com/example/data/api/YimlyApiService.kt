@@ -48,6 +48,9 @@ interface YimlyApiService {
     @GET("api/songs/{id}")
     suspend fun getSongById(@Path("id") id: String): com.example.data.models.SongResponse
 
+    @POST("api/songs/{id}/stream-ticket")
+    suspend fun issueStreamTicket(@Path("id") id: Long): com.example.data.models.StreamTicketResponse
+
     // Albums
     @GET("api/albums")
     suspend fun getAlbums(): com.example.data.models.AlbumListResponse
