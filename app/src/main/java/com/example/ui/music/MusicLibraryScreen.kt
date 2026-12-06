@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,6 +78,7 @@ import com.example.ui.theme.YimlyPink
 @Composable
 fun MusicLibraryScreen(
     allSongs: List<Song>,
+    pagedSongs: LazyPagingItems<Song>,
     albums: List<Album>,
     artists: List<Artist>,
     playlists: List<Playlist>,
@@ -270,82 +273,53 @@ fun MusicLibraryScreen(
             // Tab Content
             when (selectedTab) {
                 0 -> {
-                    // Tracks Tab
+                    // Tracks are loaded from Yimzo in cursor-backed pages, not from a full local catalogue sync.
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (allSongs.isEmpty()) {
+                        if (pagedSongs.itemCount == 0 && pagedSongs.loadState.refresh !is LoadState.Loading) {
                             item {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 48.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         YimlyMicIcon(tint = TextSecondaryDark.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
-                                        Text(
-                                            text = "No tracks found in library.",
-                                            color = TextSecondaryDark,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                                        Text("No tracks found in library.", color = TextSecondaryDark, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                             }
-                        } else {
-                            // Quick Action Header: Play All / Shuffle All
-                            item {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Button(
-                                        onClick = { allSongs.firstOrNull()?.let { onSongClick(it, allSongs) } },
-                                        colors = ButtonDefaults.buttonColors(containerColor = YimlyPink, contentColor = Color.White),
-                                        shape = RoundedCornerShape(20.dp),
-                                        modifier = Modifier.testTag("play_all_tracks_btn")
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Play All (${allSongs.size})", fontWeight = FontWeight.Bold)
-                                    }
-
-                                    Button(
-                                        onClick = { allSongs.shuffled().firstOrNull()?.let { onSongClick(it, allSongs.shuffled()) } },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevatedDark),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceBorderDark),
-                                        shape = RoundedCornerShape(20.dp),
-                                        modifier = Modifier.testTag("shuffle_all_tracks_btn")
-                                    ) {
-                                        Icon(Icons.Default.Shuffle, contentDescription = null, tint = YimlyPink, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Shuffle", color = TextPrimaryDark)
-                                    }
-                                }
-                            }
-
-                            items(allSongs) { song ->
-                                SongItemRow(
-                                    song = song,
-                                    isPlaying = isPlaying,
-                                    isCurrentSong = currentSong?.id == song.id,
-                                    onSongClick = { onSongClick(song, allSongs) },
-                                    onToggleFavorite = { onToggleFavorite(song.id) },
-                                    onPlay = { onSongClick(song, allSongs) },
-                                    onAddToNowPlaying = { onAddToNowPlaying(song) },
-                                    onAddToPlaylist = { onAddToPlaylist(song) },
-                                    isAdmin = isAdmin,
-                                    onDeleteSong = { onDeleteSong(song.id) },
-                                    onDeleteLrc = { onDeleteLrc(song.id) }
-                                )
-                            }
+                        }
+                        items(
+                            count = pagedSongs.itemCount,
+                            key = { index -> pagedSongs.peek(index)?.id ?: "library-catalogue-$index" }
+                        ) { index ->
+                            val song = pagedSongs[index] ?: return@items
+                            val playbackPage = pagedSongs.itemSnapshotList.items.filterNotNull()
+                            SongItemRow(
+                                song = song,
+                                isPlaying = isPlaying,
+                                isCurrentSong = currentSong?.id == song.id,
+                                onSongClick = { onSongClick(song, playbackPage) },
+                                onToggleFavorite = { onToggleFavorite(song.id) },
+                                onPlay = { onSongClick(song, playbackPage) },
+                                onAddToNowPlaying = { onAddToNowPlaying(song) },
+                                onAddToPlaylist = { onAddToPlaylist(song) },
+                                isAdmin = isAdmin,
+                                onDeleteSong = { onDeleteSong(song.id) },
+                                onDeleteLrc = { onDeleteLrc(song.id) }
+                            )
+                        }
+                        if (pagedSongs.loadState.refresh is LoadState.Loading || pagedSongs.loadState.append is LoadState.Loading) {
+                            item { androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.padding(20.dp)) }
+                        }
+                        if (pagedSongs.loadState.append is LoadState.Error) {
+                            item { androidx.compose.material3.TextButton(onClick = { pagedSongs.retry() }) { Text("Couldn't load more tracks. Tap to retry.", color = TextSecondaryDark) } }
+                        }
+                        if (pagedSongs.loadState.refresh is LoadState.Error) {
+                            item { androidx.compose.material3.TextButton(onClick = { pagedSongs.retry() }) { Text("Couldn't load tracks. Tap to retry.", color = TextSecondaryDark) } }
                         }
                     }
                 }
