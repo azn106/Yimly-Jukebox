@@ -68,7 +68,7 @@ class NetworkModule(
 private class StringOrNumberJsonAdapter : JsonAdapter<String>() {
     override fun fromJson(reader: JsonReader): String? = when (reader.peek()) {
         JsonReader.Token.STRING, JsonReader.Token.NUMBER -> reader.nextString()
-        JsonReader.Token.NULL -> reader.nextNull()
+        JsonReader.Token.NULL -> reader.nextNull<String>() ?: ""
         else -> throw com.squareup.moshi.JsonDataException("Expected a string or numeric identifier at ${reader.path}")
     }
 
