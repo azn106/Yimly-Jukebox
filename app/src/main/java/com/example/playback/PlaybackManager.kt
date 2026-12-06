@@ -639,7 +639,7 @@ class PlaybackManager(
             return
         }
         val song = currentQueue[targetIndex]
-        val wantInst = targetInstrumental ?: info.isInstrumental
+        val wantInst = targetInstrumental ?: resolveInitialInstrumentalMode(song, info.isInstrumental)
         val requestId = ++playbackRequestId
 
         acquireTransitionWakeLock()
