@@ -128,14 +128,11 @@ fun MiniPlayer(
                         .background(SurfaceBorderDark),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!song.artworkUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = song.artworkUrl,
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
+                    SongArtworkImage(
+                        song = song,
+                        contentDescription = song.title,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                         YimlyMicIcon(
                             tint = TextSecondaryDark,
                             modifier = Modifier.size(22.dp)
