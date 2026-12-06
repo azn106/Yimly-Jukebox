@@ -296,3 +296,31 @@ data class LyricsOffsetResponse(
 data class UpdateLyricsOffsetRequest(
     @Json(name = "offset") val offset: Long
 )
+
+
+// Yimzo catalog response envelopes.
+@JsonClass(generateAdapter = true)
+data class SongResponse(@Json(name = "song") val song: Song)
+
+@JsonClass(generateAdapter = true)
+data class ArtistListResponse(@Json(name = "artists") val artists: List<Artist>)
+
+@JsonClass(generateAdapter = true)
+data class AlbumListResponse(@Json(name = "albums") val albums: List<Album>)
+
+@JsonClass(generateAdapter = true)
+data class PlaylistListResponse(@Json(name = "playlists") val playlists: List<Playlist>)
+
+@JsonClass(generateAdapter = true)
+data class PlaylistResponse(@Json(name = "playlist") val playlist: Playlist)
+
+@JsonClass(generateAdapter = true)
+data class PlaylistDetailResponse(
+    @Json(name = "playlist") val playlist: Playlist,
+    @Json(name = "songIds") val songIds: List<Long> = emptyList(),
+    @Json(name = "songs") val songs: List<Song> = emptyList(),
+    @Json(name = "sharedUserIds") val sharedUserIds: List<Long> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class FavoritesResponse(@Json(name = "songIds") val songIds: List<Long>)
