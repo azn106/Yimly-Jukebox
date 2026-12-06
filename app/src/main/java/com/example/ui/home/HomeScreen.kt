@@ -456,7 +456,7 @@ fun HomeScreen(
                 key = { index -> pagedSongs.peek(index)?.id ?: "catalogue-$index" }
             ) { index ->
                 val song = pagedSongs[index] ?: return@items
-                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items }
+                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items.filterNotNull() }
                 SongItemRow(
                     song = song,
                     isPlaying = isPlaying,
