@@ -221,10 +221,25 @@ class MainViewModel(
     }
 
     private suspend fun cancelActiveDownloads() {
+        val serverJobIds = synchronized(activeDownloadJobs) { activeDownloadServerJobIds.values.toList() }
+        serverJobIds.forEach { jobId ->
+            try {
+                musicRepository.cancelDownloadJob(jobId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("MainViewModel", "Failed to cancel Yimzo download job $jobId during shutdown", error)
+            }
+        }
+
         val jobs = synchronized(activeDownloadJobs) { activeDownloadJobs.toList() }
         jobs.forEach { it.cancel() }
         jobs.forEach { it.join() }
-        synchronized(activeDownloadJobs) { activeDownloadJobs.removeAll(jobs.toSet()) }
+        synchronized(activeDownloadJobs) {
+            activeDownloadJobs.removeAll(jobs.toSet())
+            activeDownloadJobsByKey.clear()
+            activeDownloadServerJobIds.clear()
+        }
         synchronized(downloadingTrackKeys) { downloadingTrackKeys.clear() }
         synchronized(pendingPlaylistRequests) { pendingPlaylistRequests.clear() }
     }
