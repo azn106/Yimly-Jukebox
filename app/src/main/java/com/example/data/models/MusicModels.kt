@@ -268,7 +268,7 @@ data class UpdatePlaylistRequest(
 
 @JsonClass(generateAdapter = true)
 data class AddPlaylistSongRequest(
-    @Json(name = "songId") val songId: String
+    @Json(name = "songIds") val songIds: List<Long>
 )
 
 @JsonClass(generateAdapter = true)
