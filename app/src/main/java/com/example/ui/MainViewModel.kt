@@ -166,6 +166,7 @@ class MainViewModel(
     private val activeDownloadJobs = mutableSetOf<Job>()
     private val activeDownloadJobsByKey = mutableMapOf<String, Job>()
     private val activeDownloadServerJobIds = mutableMapOf<String, String>()
+    private val pendingDownloadCancellations = mutableSetOf<String>()
     private val completedTrackSongIdMap = mutableMapOf<String, String>()
     private val pendingPlaylistRequests = mutableMapOf<String, MutableList<String>>() // Key: track, Value: PlaylistIDs
     
@@ -188,6 +189,7 @@ class MainViewModel(
                 activeDownloadJobs.remove(job)
                 if (activeDownloadJobsByKey[key] === job) activeDownloadJobsByKey.remove(key)
                 activeDownloadServerJobIds.remove(key)
+                pendingDownloadCancellations.remove(key)
             }
         }
     }
@@ -196,13 +198,19 @@ class MainViewModel(
     fun cancelExternalDownload(track: com.example.data.models.ExternalTrack) {
         val key = MusicRepository.externalTrackIdentity(track)
         viewModelScope.launch {
-            val serverJobId = synchronized(activeDownloadJobs) { activeDownloadServerJobIds[key] }
+            val serverJobId = synchronized(activeDownloadJobs) {
+                val id = activeDownloadServerJobIds[key]
+                if (id == null && activeDownloadJobsByKey[key] != null) {
+                    pendingDownloadCancellations.add(key)
+                }
+                id
+            }
             if (serverJobId == null) {
-                val localJob = synchronized(activeDownloadJobs) { activeDownloadJobsByKey[key] }
-                if (localJob != null) {
-                    localJob.cancel()
-                } else {
+                val hasActiveJob = synchronized(activeDownloadJobs) { activeDownloadJobsByKey[key] != null }
+                if (!hasActiveJob) {
                     _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelled")
+                } else {
+                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
                 }
                 return@launch
             }
@@ -239,6 +247,7 @@ class MainViewModel(
             activeDownloadJobs.removeAll(jobs.toSet())
             activeDownloadJobsByKey.clear()
             activeDownloadServerJobIds.clear()
+            pendingDownloadCancellations.clear()
         }
         synchronized(downloadingTrackKeys) { downloadingTrackKeys.clear() }
         synchronized(pendingPlaylistRequests) { pendingPlaylistRequests.clear() }
@@ -317,7 +326,22 @@ class MainViewModel(
                     return@launch
                 }
 
-                synchronized(activeDownloadJobs) { activeDownloadServerJobIds[key] = jobId }
+                val cancelImmediately = synchronized(activeDownloadJobs) {
+                    activeDownloadServerJobIds[key] = jobId
+                    pendingDownloadCancellations.remove(key)
+                }
+                if (cancelImmediately) {
+                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Cancelling")
+                    try {
+                        musicRepository.cancelDownloadJob(jobId)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        _downloadStatusMap.value = _downloadStatusMap.value +
+                            (key to "Failed: Could not cancel server download")
+                        _uiMessage.value = "Could not cancel download: " + (error.message ?: "Unknown error")
+                    }
+                }
 
                 var isJobFinished = false
                 var isDownloadSuccessful = false
