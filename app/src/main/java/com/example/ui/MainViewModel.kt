@@ -342,17 +342,13 @@ class MainViewModel(
 
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val existing = try {
-                musicRepository.getAllSongsSnapshot().firstOrNull {
-                    MusicRepository.isSameExternalTrack(it, track)
-                }
+                musicRepository.findRemoteSongForExternalTrack(track)
+                    ?: musicRepository.getAllSongsSnapshot().firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                val message = "Failed to check the local library: ${e.message ?: "Unknown error"}"
-                _downloadStatusMap.value = _downloadStatusMap.value + (key to message)
-                _uiMessage.value = message
-                onComplete?.invoke(null)
-                return@launch
+                android.util.Log.w("MainViewModel", "Remote duplicate check failed; checking the bounded local cache", e)
+                musicRepository.getAllSongsSnapshot().firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
             }
 
             if (existing != null) {
