@@ -253,7 +253,7 @@ data class Playlist(
                     }
                 }
             }
-            // Yimzo does not expose playlist cover storage yet; do not fabricate a URL.
+            // A playlist without a server cover falls back to generated artwork; do not fabricate a URL.
             return null
         }
 }
