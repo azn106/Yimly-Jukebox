@@ -68,7 +68,8 @@ class YimlyApplication : Application(), ImageLoaderFactory {
             musicRepository = musicRepository,
             preferencesManager = preferencesManager,
             snapshotRepository = com.example.playback.PlaybackSnapshotRepository(preferencesManager),
-            coroutineScope = applicationScope
+            coroutineScope = applicationScope,
+            sharedNetworkModule = networkModule
         )
     }
 
