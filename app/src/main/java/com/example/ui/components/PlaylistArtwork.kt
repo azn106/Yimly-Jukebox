@@ -38,7 +38,10 @@ fun PlaylistArtwork(
     songs: List<Song>,
     modifier: Modifier = Modifier
 ) {
-    val resolvedCover = remember(coverUrl) { coverUrl.resolveCoverUrl() }
+    val activeServerUrl = ServerUrlConfig.activeServerUrl
+    val resolvedCover = remember(coverUrl, activeServerUrl) {
+        coverUrl.resolveCoverUrl(activeServerUrl)
+    }
     if (!resolvedCover.isNullOrEmpty()) {
         AsyncImage(
             model = resolvedCover,
@@ -56,7 +59,7 @@ fun AutomaticPlaylistArtwork(
     songs: List<Song>,
     modifier: Modifier = Modifier
 ) {
-    val albumCovers = songs.mapNotNull { if (it.hasArtwork) "${ServerUrlConfig.activeServerUrl}/api/songs/${it.id}/artwork" else null }.take(4)
+    val albumCovers = songs.mapNotNull { it.artworkUrl }.take(4)
 
     Box(modifier = modifier.background(Color.DarkGray), contentAlignment = Alignment.Center) {
         when (albumCovers.size) {
