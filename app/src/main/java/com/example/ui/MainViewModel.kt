@@ -644,7 +644,7 @@ class MainViewModel(
         }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                syncAndIndexTrack(track, preExistingIds = emptySet(), onComplete = onComplete)
+                syncAndIndexTrack(track, onComplete)
             } finally {
                 synchronized(downloadingTrackKeys) {
                     downloadingTrackKeys.remove(key)
