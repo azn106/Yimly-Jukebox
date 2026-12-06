@@ -361,12 +361,12 @@ class MainViewModel(
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val existing = try {
                 musicRepository.findRemoteSongForExternalTrack(track)
-                    ?: musicRepository.getAllSongsSnapshot().firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
+                    ?: allSongs.value.firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 android.util.Log.w("MainViewModel", "Remote duplicate check failed; checking the bounded local cache", e)
-                musicRepository.getAllSongsSnapshot().firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
+                allSongs.value.firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
             }
 
             if (existing != null) {
@@ -385,7 +385,6 @@ class MainViewModel(
             }
 
             try {
-                val preExistingIds = musicRepository.getAllSongsSnapshot().map { it.id }.toSet()
                 _downloadStatusMap.value = _downloadStatusMap.value + (key to "Resolving library...")
 
                 // Yimzo selects the default registered library when libraryId is omitted.
@@ -496,7 +495,7 @@ class MainViewModel(
                 }
 
                 if (isDownloadSuccessful) {
-                    syncAndIndexTrack(track, preExistingIds, onComplete)
+                    syncAndIndexTrack(track, onComplete)
                 } else {
                     val message = failureReason ?: "Failed: Download did not complete"
                     downloadNotificationManager.showDownloadNotification(key.hashCode(), track.title, 0, isFailed = true)
@@ -565,9 +564,7 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 val existingId = getCompletedSongId(track)
-                    ?: musicRepository.getAllSongsSnapshot()
-                        .firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
-                        ?.id
+                    ?: musicRepository.findRemoteSongForExternalTrack(track)?.id
                 if (existingId != null) {
                     completedTrackSongIdMap[key] = existingId
                     _completedTrackSongIds.value = _completedTrackSongIds.value + (key to existingId)
@@ -596,7 +593,6 @@ class MainViewModel(
 
     private suspend fun syncAndIndexTrack(
         track: com.example.data.models.ExternalTrack,
-        preExistingIds: Set<String>,
         onComplete: ((String?) -> Unit)?
     ) {
         val key = MusicRepository.externalTrackIdentity(track)
@@ -607,7 +603,7 @@ class MainViewModel(
         for (syncAttempt in 1..8) {
             kotlinx.coroutines.delay(downloaderIndexingDelayMs)
             val newSong = try {
-                musicRepository.findRemoteSongForExternalTrack(track, preExistingIds)
+                musicRepository.findRemoteSongForExternalTrack(track)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
