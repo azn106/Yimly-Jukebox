@@ -277,8 +277,7 @@ data class AddPlaylistSongRequest(
 
 @JsonClass(generateAdapter = true)
 data class SharePlaylistRequest(
-    @Json(name = "username") val username: String,
-    @Json(name = "permission") val permission: String
+    @Json(name = "userIds") val userIds: List<Long>
 )
 
 @JsonClass(generateAdapter = true)
@@ -320,7 +319,8 @@ data class PlaylistDetailResponse(
     @Json(name = "playlist") val playlist: Playlist,
     @Json(name = "songIds") val songIds: List<Long> = emptyList(),
     @Json(name = "songs") val songs: List<Song> = emptyList(),
-    @Json(name = "sharedUserIds") val sharedUserIds: List<Long> = emptyList()
+    @Json(name = "sharedUserIds") val sharedUserIds: List<Long> = emptyList(),
+    @Json(name = "sharedUsers") val sharedUsers: List<SharedPlaylistUser> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -362,4 +362,16 @@ data class UpdateLyricsOffsetRequest(
 data class SaveLyricsRequest(
     @Json(name = "format") val format: String,
     @Json(name = "content") val content: String
+)
+
+
+@JsonClass(generateAdapter = true)
+data class UserLookupResponse(
+    @Json(name = "user") val user: SharedPlaylistUser
+)
+
+@JsonClass(generateAdapter = true)
+data class SharedPlaylistUser(
+    @Json(name = "id") val id: Long,
+    @Json(name = "username") val username: String
 )
