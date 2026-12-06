@@ -250,26 +250,8 @@ class MainViewModel(
                 val preExistingIds = musicRepository.getAllSongsSnapshot().map { it.id }.toSet()
                 _downloadStatusMap.value = _downloadStatusMap.value + (key to "Resolving library...")
 
-                val libraryId = try {
-                    val settings = musicRepository.getDownloaderSettings()
-                    settings.libraryId?.takeIf { it.isNotBlank() }
-                        ?: throw IllegalStateException("No library configured")
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    val message = if (e is retrofit2.HttpException && (e.code() == 401 || e.code() == 403)) {
-                        "Access denied: Administrator privileges required."
-                    } else if (e.message == "No library configured") {
-                        "Failed: No library configured"
-                    } else {
-                        "Failed: ${e.message ?: "Unknown error"}"
-                    }
-                    _downloadStatusMap.value = _downloadStatusMap.value + (key to message)
-                    _uiMessage.value = message
-                    onComplete?.invoke(null)
-                    return@launch
-                }
-
+                // Yimzo selects the default registered library when libraryId is omitted.
+                val libraryId = ""
                 _downloadStatusMap.value = _downloadStatusMap.value + (key to "Starting download...")
                 val jobId = try {
                     musicRepository.startDownload(libraryId, listOf(track)).jobId
@@ -290,8 +272,7 @@ class MainViewModel(
                 var consecutivePollFailures = 0
                 val maxPolls = 120
                 val maxConsecutivePollFailures = 5
-                var hasAttemptedRetry = false
-                val activeStatuses = setOf("queued", "pending", "downloading", "running", "searching", "tagging", "processing", "retrying")
+                val activeStatuses = setOf("queued", "pending", "downloading", "running", "searching", "tagging", "processing", "cancelling")
 
                 while (!isJobFinished && pollCount < maxPolls) {
                     kotlinx.coroutines.delay(downloaderPollDelayMs)
@@ -304,21 +285,15 @@ class MainViewModel(
                             it.title.equals(track.title, ignoreCase = true) &&
                                 it.artist.equals(track.artist, ignoreCase = true)
                         }
-                        val trackStatus = jobTrack?.status?.trim()?.lowercase()
+                        val trackStatus = jobTrack?.status?.trim()?.lowercase()?.let { if (it == "ready") "completed" else it }
                         val progress = jobTrack?.progress ?: if (overallStatus == "completed") 100 else 0
                         _downloadProgressMap.value = _downloadProgressMap.value + (key to progress.coerceIn(0, 100))
                         downloadNotificationManager.showDownloadNotification(key.hashCode(), track.title, progress.coerceIn(0, 100))
 
                         when {
                             trackStatus == "failed" || overallStatus == "failed" -> {
-                                if (!hasAttemptedRetry) {
-                                    hasAttemptedRetry = true
-                                    _downloadStatusMap.value = _downloadStatusMap.value + (key to "Retrying")
-                                    musicRepository.retryDownloadJob(jobId)
-                                } else {
-                                    isJobFinished = true
-                                    failureReason = "Failed: Job failed"
-                                }
+                                isJobFinished = true
+                                failureReason = jobTrack?.error?.takeIf { it.isNotBlank() }?.let { "Failed: $it" } ?: "Failed: Job failed"
                             }
                             trackStatus == "cancelled" || overallStatus == "cancelled" -> {
                                 isJobFinished = true
