@@ -1154,7 +1154,7 @@ class MainViewModel(
                 if (result.isSuccess) refreshCatalogue()
                 if (showResult) {
                     _uiMessage.value = if (result.isSuccess) {
-                        "Library synced successfully"
+                        "Library refreshed; tracks load on demand"
                     } else {
                         "Library sync failed: ${result.exceptionOrNull()?.message ?: "Unknown error"}"
                     }
