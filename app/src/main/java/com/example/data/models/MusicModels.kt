@@ -110,6 +110,10 @@ data class Song(
     val hasInstrumentalEffective: Boolean
         get() = hasInstrumental || (hasInstrumentalSnake == true) || !effectiveInstrumentalAudioPath.isNullOrBlank() || !instrumentalAudioUrl.isNullOrBlank() || !instrumentalUrl.isNullOrBlank()
 
+    /** The primary stream represented by this catalogue entry. */
+    val primaryAudioVariant: String
+        get() = if (isInstrumentalTrack) "instrumental" else "original"
+
     val audioUrl: String
         get() {
             // A separately indexed instrumental is stored in Yimzo as an

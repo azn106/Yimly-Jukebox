@@ -329,7 +329,7 @@ class MusicRepository(
         // not in URLs, and avoid queue items expiring while waiting to play.
         val numericId = song.id.toLongOrNull()
             ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
-        val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=original"
+        val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=${song.primaryAudioVariant}"
         // Resolve either the song's attached instrumental asset or a separately
         // indexed instrumental track linked by ID/title; never substitute vocals.
         val instUrl = findInstrumentalAudioUrl(song)
