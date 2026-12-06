@@ -36,6 +36,12 @@ interface YimlyApiService {
     suspend fun logout(): Map<String, Any>
 
     // Songs
+    @GET("api/search/instant")
+    suspend fun searchInstant(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 8
+    ): com.example.data.models.InstantSearchResponse
+
     @GET("api/songs")
     suspend fun getSongs(
         @Query("query") query: String? = null,
