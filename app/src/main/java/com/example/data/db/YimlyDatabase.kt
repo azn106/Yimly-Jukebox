@@ -60,6 +60,11 @@ abstract class YimlyDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `songs` ADD COLUMN `albumArtworkUrl` TEXT")
                 db.execSQL("ALTER TABLE `songs` ADD COLUMN `artistArtworkUrl` TEXT")
+                // Earlier Room versions stored the first resolved fallback in
+                // explicitArtworkUrl. Recover its type so a later source can still
+                // be tried if the cached URL is no longer available.
+                db.execSQL("UPDATE `songs` SET `albumArtworkUrl` = `explicitArtworkUrl`, `explicitArtworkUrl` = NULL WHERE `explicitArtworkUrl` LIKE '%/api/albums/%'")
+                db.execSQL("UPDATE `songs` SET `artistArtworkUrl` = `explicitArtworkUrl`, `explicitArtworkUrl` = NULL WHERE `explicitArtworkUrl` LIKE '%/api/artists/%'")
             }
         }
 
