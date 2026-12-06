@@ -318,23 +318,20 @@ class MusicRepository(
 
     suspend fun resolvePlayableTrack(song: Song, wantInstrumental: Boolean): ResolvedTrack = withContext(Dispatchers.IO) {
         val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
-        val isDirectInst = song.isInstrumentalTrack
 
-        val normalUrl = if (isDirectInst) {
-            "$baseUrl/api/songs/${song.id}/audio?variant=original"
-        } else {
-            song.audioUrl
+        // Yimzo audio streams require a short-lived, song-bound ticket. Never put
+        // account or guest bearer tokens in a media URL.
+        suspend fun ticketedAudioUrl(variant: String): String {
+            val numericId = song.id.toLongOrNull()
+                ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
+            val ticket = apiService.issueStreamTicket(numericId).ticket
+            return "$baseUrl/api/songs/$numericId/audio?variant=$variant&ticket=${java.net.URLEncoder.encode(ticket, Charsets.UTF_8.name())}"
         }
 
-        val directInstUrl = song.directInstrumentalAudioUrl
-        val instUrl = if (!directInstUrl.isNullOrBlank()) {
-            directInstUrl
-        } else {
-            "$baseUrl/api/songs/${song.id}/audio?variant=instrumental"
-        }
-
-        val playableUrl = if (wantInstrumental) instUrl else normalUrl
-        Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental, playableUrl=$playableUrl")
+        val normalUrl = ticketedAudioUrl("original")
+        val instUrl = if (song.hasInstrumentalEffective) ticketedAudioUrl("instrumental") else null
+        val playableUrl = if (wantInstrumental && instUrl != null) instUrl else normalUrl
+        Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental")
 
         ResolvedTrack(
             song = song,
@@ -342,7 +339,7 @@ class MusicRepository(
             instrumentalUrl = instUrl,
             playableUrl = playableUrl,
             hasInstrumental = song.hasInstrumentalEffective,
-            isInstrumentalActive = wantInstrumental
+            isInstrumentalActive = wantInstrumental && instUrl != null
         )
     }
 
