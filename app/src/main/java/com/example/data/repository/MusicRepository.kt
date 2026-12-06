@@ -609,11 +609,38 @@ class MusicRepository(
         val remoteSearch: Flow<SearchResult?> = flow {
             emit(
                 try {
-                    null
+                    if (cleanQuery.length < 2) null else {
+                        val suggestions = apiService.searchInstant(cleanQuery, limit = 8).items
+                        SearchResult(
+                            songs = suggestions.filter { it.type == "song" }.map { suggestion ->
+                                Song(
+                                    id = suggestion.id,
+                                    title = suggestion.title,
+                                    artist = suggestion.subtitle,
+                                    explicitArtworkUrl = suggestion.artworkUrl
+                                )
+                            },
+                            artists = suggestions.filter { it.type == "artist" }.map { suggestion ->
+                                Artist(
+                                    id = suggestion.id,
+                                    name = suggestion.title,
+                                    explicitArtworkUrl = suggestion.artworkUrl
+                                )
+                            },
+                            albums = suggestions.filter { it.type == "album" }.map { suggestion ->
+                                Album(
+                                    id = suggestion.id,
+                                    title = suggestion.title,
+                                    artist = suggestion.subtitle,
+                                    explicitArtworkUrl = suggestion.artworkUrl
+                                )
+                            }
+                        )
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w("MusicRepository", "Remote song search failed; using local cache", error)
+                    Log.w("MusicRepository", "Remote instant search failed; using local cache", error)
                     null
                 }
             )
