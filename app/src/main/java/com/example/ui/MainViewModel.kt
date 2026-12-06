@@ -556,7 +556,7 @@ class MainViewModel(
                 }
             }
         }
-        trackActiveDownloadJob(job)
+        trackActiveDownloadJob(job, key)
         job.start()
     }
 
