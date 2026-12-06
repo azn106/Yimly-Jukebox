@@ -43,7 +43,7 @@ interface YimlyApiService {
         @Query("query") query: String? = null,
         @Query("limit") limit: Int? = 500,
         @Query("offset") offset: Int? = 0
-    ): ResponseBody
+    ): com.example.data.models.SongPageResponse
 
     @GET("api/songs/{id}")
     suspend fun getSongById(@Path("id") id: String): com.example.data.models.SongResponse
