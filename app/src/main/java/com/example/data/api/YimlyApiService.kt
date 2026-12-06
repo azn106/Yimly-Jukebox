@@ -62,7 +62,10 @@ interface YimlyApiService {
 
     // Albums
     @GET("api/albums")
-    suspend fun getAlbums(): com.example.data.models.AlbumListResponse
+    suspend fun getAlbums(
+        @Query("limit") limit: Int? = null,
+        @Query("cursor") cursor: String? = null
+    ): com.example.data.models.AlbumListResponse
 
     @GET("api/songs")
     suspend fun getAlbumSongs(
@@ -72,7 +75,10 @@ interface YimlyApiService {
 
     // Artists
     @GET("api/artists")
-    suspend fun getArtists(): com.example.data.models.ArtistListResponse
+    suspend fun getArtists(
+        @Query("limit") limit: Int? = null,
+        @Query("cursor") cursor: String? = null
+    ): com.example.data.models.ArtistListResponse
 
     @GET("api/songs")
     suspend fun getArtistSongs(
