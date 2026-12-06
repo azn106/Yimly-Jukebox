@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.BuildConfig
 import androidx.lifecycle.ViewModel
+import androidx.paging.cachedIn
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.datastore.PreferencesManager
@@ -97,6 +98,8 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsDisplayConfig())
 
     // Music Catalog Flows
+    val pagedSongs = musicRepository.pagedSongs().cachedIn(viewModelScope)
+
     val allSongs: StateFlow<List<Song>> = musicRepository.allSongs
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
