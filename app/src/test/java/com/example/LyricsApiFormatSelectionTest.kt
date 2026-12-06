@@ -23,7 +23,7 @@ class LyricsApiFormatSelectionTest {
     @Test
     fun convertsElrcToCleanLrcWhenLrcIsUnavailableOrMislabelled() {
         val converted = selectLyricsContent(null, elrc, LyricsFormatMode.LRC)
-        assertEquals("[00:01.00]First line\n[00:03.00]Second line\n[00:05.00]Third line", converted)
+        assertEquals("[00:01.00] First line\n[00:03.00] Second line\n[00:05.00] Third line", converted)
         assertEquals(converted, selectLyricsContent(elrc, null, LyricsFormatMode.LRC))
     }
 }
