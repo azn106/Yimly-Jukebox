@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -91,6 +94,7 @@ import com.example.ui.theme.YimlyPinkGlow
 fun SearchScreen(
     searchQuery: String,
     onQueryChange: (String) -> Unit,
+    onSearchSubmit: (String) -> Unit = {},
     searchResult: SearchResult,
     currentSong: Song?,
     isPlaying: Boolean,
@@ -217,6 +221,8 @@ fun SearchScreen(
                     },
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit(searchQuery) }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = SurfaceElevatedDark,
                         unfocusedContainerColor = SurfaceElevatedDark,
