@@ -249,7 +249,7 @@ class MusicRepository(
             return@withContext localSong
         }
         try {
-            val remoteSong = apiService.getSongById(trimmedId)
+            val remoteSong = apiService.getSongById(trimmedId).song
             musicDao.upsertSongs(listOf(remoteSong.toEntity()))
             remoteSong
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -367,7 +367,7 @@ class MusicRepository(
             musicDao.updateFavorite(songId, newFav)
         } else {
             try {
-                val remoteSong = apiService.getSongById(songId)
+                val remoteSong = apiService.getSongById(songId).song
                 musicDao.upsertSong(remoteSong.toEntity().copy(isFavorite = newFav))
             } catch (_: Exception) {
                 musicDao.updateFavorite(songId, newFav)
@@ -382,7 +382,7 @@ class MusicRepository(
 
     suspend fun createPlaylist(name: String, description: String?, isPublic: Boolean = false): Playlist = withContext(Dispatchers.IO) {
         val request = CreatePlaylistRequest(name = name, description = description, isPublic = isPublic)
-        val remotePlaylist = apiService.createPlaylist(request)
+        val remotePlaylist = apiService.createPlaylist(request).playlist
         val freshPlaylist = remotePlaylist.copy(createdAt = System.currentTimeMillis().toString())
         musicDao.insertPlaylist(freshPlaylist.toEntity())
         freshPlaylist
@@ -391,7 +391,7 @@ class MusicRepository(
     suspend fun updatePlaylist(playlistId: String, name: String, description: String?, isPublic: Boolean? = null): Playlist = withContext(Dispatchers.IO) {
         val request = UpdatePlaylistRequest(name = name, description = description, isPublic = isPublic)
         val existingPlaylist = musicDao.getPlaylistById(playlistId)
-        val updatedPlaylist = apiService.updatePlaylist(playlistId, request)
+        val updatedPlaylist = apiService.updatePlaylist(playlistId, request).playlist
         val freshPlaylist = updatedPlaylist.copy(
             createdAt = existingPlaylist?.createdAt?.takeIf { it.isNotBlank() } ?: updatedPlaylist.createdAt
         )
@@ -444,14 +444,14 @@ class MusicRepository(
             musicDao.insertPlaylist(freshUploaded.toEntity())
         } else {
             // Only clear the local artwork after the server confirms the change.
-            val playlist = existingPlaylist?.toPlaylist() ?: apiService.getPlaylistById(playlistId)
+            val playlist = existingPlaylist?.toPlaylist() ?: apiService.getPlaylistById(playlistId).playlist
             val request = UpdatePlaylistRequest(
                 name = playlist.name,
                 description = playlist.description,
                 isPublic = playlist.isPublic,
                 coverUrl = null
             )
-            val updatedRemote = apiService.updatePlaylist(playlistId, request)
+            val updatedRemote = apiService.updatePlaylist(playlistId, request).playlist
             val freshRemote = updatedRemote.copy(
                 createdAt = existingPlaylist?.createdAt?.takeIf { it.isNotBlank() } ?: updatedRemote.createdAt
             )
@@ -519,12 +519,9 @@ class MusicRepository(
         }
 
         try {
-            val remotePlaylist = apiService.getPlaylistById(trimmedId)
-            val songs = if (remotePlaylist.songs.isNotEmpty()) {
-                remotePlaylist.songs
-            } else {
-                apiService.getPlaylistSongs(trimmedId)
-            }
+            val detail = apiService.getPlaylistById(trimmedId)
+            val remotePlaylist = detail.playlist
+            val songs = detail.songs
 
             val localPl = musicDao.getPlaylistById(trimmedId)
             val finalCover = remotePlaylist.coverUrl
@@ -581,7 +578,7 @@ class MusicRepository(
         val remoteSearch: Flow<SearchResult?> = flow {
             emit(
                 try {
-                    withContext(Dispatchers.IO) { apiService.search(cleanQuery) }
+                    null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -901,7 +898,7 @@ class MusicRepository(
                 }
                 val albumsDeferred = async {
                     try {
-                        apiService.getAlbums()
+                        apiService.getAlbums().albums
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (e: Exception) {
@@ -911,7 +908,7 @@ class MusicRepository(
                 }
                 val artistsDeferred = async {
                     try {
-                        apiService.getArtists()
+                        apiService.getArtists().artists
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (e: Exception) {
@@ -921,7 +918,7 @@ class MusicRepository(
                 }
                 val playlistsDeferred = async {
                     try {
-                        apiService.getPlaylists()
+                        apiService.getPlaylists().playlists
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (e: Exception) {
@@ -1019,7 +1016,7 @@ class MusicRepository(
                         markPlaylistSynced(pl.id.trim())
                     } else {
                         try {
-                            val plSongs = apiService.getPlaylistSongs(pl.id.trim())
+                            val plSongs = apiService.getPlaylistById(pl.id.trim()).songs
                             musicDao.safeSyncPlaylistSongs(pl.id.trim(), plSongs.map { it.toEntity() })
                             markPlaylistSynced(pl.id.trim())
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
