@@ -502,7 +502,7 @@ class MusicRepository(
                 id = shared.id.toString(),
                 userId = shared.id.toString(),
                 username = shared.username,
-                permission = "shared"
+                permission = "view"
             )
         }
     }
