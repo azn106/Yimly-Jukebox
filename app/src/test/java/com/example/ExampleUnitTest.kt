@@ -65,6 +65,23 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun songArtworkPrefersAlbumArtworkBeforeArtistArtwork() {
+    val previous = ServerUrlConfig.activeServerUrl
+    try {
+      ServerUrlConfig.activeServerUrl = "https://yimly.robinhort.link"
+      val song = Song(
+        id = "44",
+        title = "Fallback order",
+        artistArtworkUrl = "/api/artists/8/artwork",
+        albumArtworkUrl = "/api/albums/9/artwork"
+      )
+      assertEquals("https://yimly.robinhort.link/api/albums/9/artwork", song.artworkUrl)
+    } finally {
+      ServerUrlConfig.activeServerUrl = previous
+    }
+  }
+
+  @Test
   fun albumAndArtistArtworkResolveRelativeYimzoRoutes() {
     val previous = ServerUrlConfig.activeServerUrl
     try {
