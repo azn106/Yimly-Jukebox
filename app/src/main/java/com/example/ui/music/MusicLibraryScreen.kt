@@ -80,7 +80,6 @@ import com.example.ui.theme.YimlyPink
 
 @Composable
 fun MusicLibraryScreen(
-    allSongs: List<Song>,
     pagedSongs: LazyPagingItems<Song>,
     catalogueSort: String,
     catalogueOrder: String,
