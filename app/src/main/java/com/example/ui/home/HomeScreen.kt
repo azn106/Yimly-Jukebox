@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -455,7 +456,7 @@ fun HomeScreen(
                 key = { index -> pagedSongs.peek(index)?.id ?: "catalogue-$index" }
             ) { index ->
                 val song = pagedSongs[index] ?: return@items
-                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items.filterNotNull() }
+                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items }
                 SongItemRow(
                     song = song,
                     isPlaying = isPlaying,
@@ -473,11 +474,9 @@ fun HomeScreen(
             }
             if (pagedSongs.loadState.append is LoadState.Error) {
                 item {
-                    Text(
-                        text = "Couldn't load more songs. Scroll again to retry.",
-                        modifier = Modifier.padding(16.dp),
-                        color = TextSecondaryDark
-                    )
+                    TextButton(onClick = { pagedSongs.retry() }) {
+                        Text("Couldn't load more songs. Tap to retry.", color = TextSecondaryDark)
+                    }
                 }
             }
         }
