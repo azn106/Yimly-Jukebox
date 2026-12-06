@@ -8,7 +8,7 @@ import com.squareup.moshi.JsonClass
 data class Song(
     @Json(name = "id") val id: String,
     @Json(name = "title") val title: String,
-    @Json(name = "artist") val artist: String = "",
+    @Json(name = "artistName") val artist: String = "",
     @Json(name = "album") val album: String = "",
     @Json(name = "duration") val durationSeconds: Long = 0L,
     @Json(name = "artwork_url") val explicitArtworkUrl: String? = null,
