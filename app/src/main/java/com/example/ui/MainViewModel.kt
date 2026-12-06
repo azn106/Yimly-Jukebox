@@ -40,6 +40,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 
+internal fun shouldRetryFailedDownload(
+    trackStatus: String?,
+    overallStatus: String?,
+    hasAttemptedRetry: Boolean
+): Boolean = !hasAttemptedRetry && (
+    trackStatus.equals("failed", ignoreCase = true) ||
+        overallStatus.equals("failed", ignoreCase = true)
+)
+
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class MainViewModel(
     private val musicRepository: MusicRepository,
@@ -504,12 +513,6 @@ class MainViewModel(
         trackActiveDownloadJob(job, key)
         job.start()
     }
-
-    internal fun shouldRetryFailedDownload(trackStatus: String?, overallStatus: String?, hasAttemptedRetry: Boolean): Boolean =
-        !hasAttemptedRetry && (
-            trackStatus.equals("failed", ignoreCase = true) ||
-                overallStatus.equals("failed", ignoreCase = true)
-            )
 
     private suspend fun processPendingPlaylistRequests(key: String, songId: String) {
         val pending = synchronized(pendingPlaylistRequests) {
