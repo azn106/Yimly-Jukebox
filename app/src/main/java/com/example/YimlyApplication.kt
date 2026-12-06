@@ -33,7 +33,7 @@ class YimlyApplication : Application(), ImageLoaderFactory {
         YimlyDatabase.getDatabase(this)
     }
 
-    val networkModule by lazy {
+    val networkModule: NetworkModule by lazy {
         // Resolve the active token per request. This preserves OG Yimly Music's
         // in-memory authentication when Remember Me is disabled.
         NetworkModule(
@@ -53,7 +53,7 @@ class YimlyApplication : Application(), ImageLoaderFactory {
         )
     }
 
-    val authRepository by lazy {
+    val authRepository: AuthRepository by lazy {
         AuthRepository(
             apiService = networkModule.apiService,
             preferencesManager = preferencesManager
