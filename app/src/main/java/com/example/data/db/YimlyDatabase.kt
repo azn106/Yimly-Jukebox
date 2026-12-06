@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlayHistoryEntity::class,
         LyricResourceEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class YimlyDatabase : RoomDatabase() {
@@ -56,6 +56,13 @@ abstract class YimlyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `albumArtworkUrl` TEXT")
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `artistArtworkUrl` TEXT")
+            }
+        }
+
         fun getDatabase(context: Context): YimlyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -63,7 +70,7 @@ abstract class YimlyDatabase : RoomDatabase() {
                     YimlyDatabase::class.java,
                     "yimly_database"
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration(true)
                     .fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
                     .fallbackToDestructiveMigrationOnDowngrade(true)
