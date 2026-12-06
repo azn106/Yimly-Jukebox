@@ -73,7 +73,8 @@ class MusicRepository(
     private val apiService: YimlyApiService,
     private val coroutineScope: CoroutineScope,
     private val context: android.content.Context? = null,
-    private val preferencesManager: PreferencesManager? = null
+    private val preferencesManager: PreferencesManager? = null,
+    private val activeTokenProvider: (() -> String?)? = null
 ) {
 
     private val playlistLastSyncTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -893,7 +894,10 @@ class MusicRepository(
         return Pair(uniqueSongs, true)
     }
     suspend fun syncWithBackend(): Result<Unit> = withContext(Dispatchers.IO) {
-        val token = preferencesManager?.authTokenFlow?.firstOrNull()
+        // Remember-Me-off sessions live only in AuthRepository's in-memory state.
+        // Resolve the active token through the same provider used by OkHttp.
+        val token = activeTokenProvider?.invoke()?.takeIf { it.isNotBlank() }
+            ?: preferencesManager?.authTokenFlow?.firstOrNull()?.takeIf { it.isNotBlank() }
         if (preferencesManager != null && token.isNullOrBlank()) {
             Log.i("MusicRepository", "Skipping backend sync because user is not authenticated.")
             return@withContext Result.success(Unit)
