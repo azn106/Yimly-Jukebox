@@ -447,14 +447,7 @@ class MusicRepository(
             musicDao.insertPlaylist(freshUploaded.toEntity())
         } else {
             // Only clear the local artwork after the server confirms the change.
-            val playlist = existingPlaylist?.toPlaylist() ?: apiService.getPlaylistById(playlistId).playlist
-            val request = UpdatePlaylistRequest(
-                name = playlist.name,
-                description = playlist.description,
-                isPublic = playlist.isPublic,
-                coverUrl = null
-            )
-            val updatedRemote = apiService.updatePlaylist(playlistId, request).playlist
+            val updatedRemote = apiService.deletePlaylistCover(playlistId).playlist
             val freshRemote = updatedRemote.copy(
                 createdAt = existingPlaylist?.createdAt?.takeIf { it.isNotBlank() } ?: updatedRemote.createdAt
             )
