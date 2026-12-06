@@ -298,8 +298,8 @@ class MusicRepository(
         val direct = song.directInstrumentalAudioUrl
         if (!direct.isNullOrBlank()) return@withContext direct
 
-        if (song.hasInstrumental) {
-            return@withContext "${ServerUrlConfig.activeServerUrl}/api/songs/${song.id}/audio?variant=instrumental"
+        if (song.hasInstrumentalEffective) {
+            return@withContext "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
         }
 
         val allSongsList = rawAllSongs.firstOrNull() ?: emptyList()
@@ -319,17 +319,15 @@ class MusicRepository(
     suspend fun resolvePlayableTrack(song: Song, wantInstrumental: Boolean): ResolvedTrack = withContext(Dispatchers.IO) {
         val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
 
-        // Yimzo audio streams require a short-lived, song-bound ticket. Never put
-        // account or guest bearer tokens in a media URL.
-        suspend fun ticketedAudioUrl(variant: String): String {
-            val numericId = song.id.toLongOrNull()
-                ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
-            val ticket = apiService.issueStreamTicket(numericId).ticket
-            return "$baseUrl/api/songs/$numericId/audio?variant=$variant&ticket=${java.net.URLEncoder.encode(ticket, Charsets.UTF_8.name())}"
-        }
-
-        val normalUrl = ticketedAudioUrl("original")
-        val instUrl = if (song.hasInstrumentalEffective) ticketedAudioUrl("instrumental") else null
+        // Yimzo accepts the authenticated user's bearer session on the audio
+        // endpoint. Keep credentials in the Authorization header (OkHttp interceptor),
+        // not in URLs, and avoid queue items expiring while waiting to play.
+        val numericId = song.id.toLongOrNull()
+            ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
+        val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=original"
+        val instUrl = if (song.hasInstrumentalEffective) {
+            "$baseUrl/api/songs/$numericId/audio?variant=instrumental"
+        } else null
         val playableUrl = if (wantInstrumental && instUrl != null) instUrl else normalUrl
         Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental")
 
