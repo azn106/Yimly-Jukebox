@@ -1073,7 +1073,9 @@ class MusicRepository(
         try {
             // Concurrent execution of independent network requests using structured concurrency
             val (remoteSongs, isCompleteSync, remoteFavorites, remoteAlbums, remoteArtists, remotePlaylists) = coroutineScope {
-                val songsDeferred = async { fetchAllRemoteSongs() }
+                // Do not download the complete song catalogue into Room. Browsing and search
+                // are served by pagedSongs() and searchInstant(); Room remains a small cache.
+                val songsDeferred = async { Pair<List<Song>?>(null, false) }
                 val favoritesDeferred = async {
                     try {
                         apiService.getFavorites()
