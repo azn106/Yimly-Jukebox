@@ -74,16 +74,27 @@ data class Song(
     @Json(name = "lyricOffset") val lyricOffset: Long? = null,
     @Json(name = "added_at") val addedAt: Long = System.currentTimeMillis()
 ) {
+    /**
+     * All available artwork sources, in preference order. Keep every candidate so
+     * the UI can fall back when a saved song/album image URL is stale or returns 404.
+     */
+    val rawArtworkCandidates: List<String>
+        get() = buildList {
+            explicitArtworkUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            legacyArtworkUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            if (hasArtwork || !artworkPath.isNullOrBlank()) add("/api/songs/$id/artwork")
+            albumArtworkUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            artistArtworkUrl?.takeIf { it.isNotBlank() }?.let(::add)
+        }.distinct()
+
+    val artworkCandidates: List<String>
+        get() = rawArtworkCandidates.mapNotNull(::resolveArtworkUrl).distinct()
+
     val rawArtworkUrl: String?
-        get() =
-            explicitArtworkUrl?.takeIf { it.isNotBlank() }
-                ?: legacyArtworkUrl?.takeIf { it.isNotBlank() }
-                ?: albumArtworkUrl?.takeIf { it.isNotBlank() }
-                ?: artistArtworkUrl?.takeIf { it.isNotBlank() }
-                ?: if (hasArtwork || !artworkPath.isNullOrBlank()) "/api/songs/$id/artwork" else null
+        get() = rawArtworkCandidates.firstOrNull()
 
     val artworkUrl: String?
-        get() = resolveArtworkUrl(rawArtworkUrl)
+        get() = artworkCandidates.firstOrNull()
 
     val effectiveMainAudioPath: String?
         get() = mainAudioPath ?: mainAudioPathSnake
