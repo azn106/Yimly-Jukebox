@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.playback.PlaybackInfo
 import com.example.ui.components.YimlyMicIcon
+import com.example.ui.components.SongArtworkImage
 import com.example.ui.theme.SurfaceBorderDark
 import com.example.ui.theme.SurfaceElevatedDark
 import com.example.ui.theme.TextPrimaryDark
