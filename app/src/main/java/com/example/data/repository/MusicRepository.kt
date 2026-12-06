@@ -98,6 +98,10 @@ class MusicRepository(
 ) {
 
     private val playlistLastSyncTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val instantSearchCacheLock = Any()
+    private val instantSearchCache = object : LinkedHashMap<String, SearchResult>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SearchResult>?): Boolean = size > 32
+    }
 
     fun pagedSongs(sort: String = "title", order: String = "asc"): Flow<PagingData<Song>> =
         Pager(
@@ -626,32 +630,37 @@ class MusicRepository(
             emit(
                 try {
                     if (cleanQuery.length < 2) null else {
-                        val suggestions = apiService.searchInstant(cleanQuery, limit = 8).items
-                        SearchResult(
-                            songs = suggestions.filter { it.type == "song" }.map { suggestion ->
-                                Song(
-                                    id = suggestion.id,
-                                    title = suggestion.title,
-                                    artist = suggestion.subtitle,
-                                    explicitArtworkUrl = suggestion.artworkUrl
-                                )
-                            },
-                            artists = suggestions.filter { it.type == "artist" }.map { suggestion ->
-                                Artist(
-                                    id = suggestion.id,
-                                    name = suggestion.title,
-                                    explicitArtworkUrl = suggestion.artworkUrl
-                                )
-                            },
-                            albums = suggestions.filter { it.type == "album" }.map { suggestion ->
-                                Album(
-                                    id = suggestion.id,
-                                    title = suggestion.title,
-                                    artist = suggestion.subtitle,
-                                    explicitArtworkUrl = suggestion.artworkUrl
-                                )
-                            }
-                        )
+                        val cacheKey = cleanQuery.lowercase()
+                        synchronized(instantSearchCacheLock) { instantSearchCache[cacheKey] } ?: run {
+                            val suggestions = apiService.searchInstant(cleanQuery, limit = 8).items
+                            val result = SearchResult(
+                                songs = suggestions.filter { it.type == "song" }.map { suggestion ->
+                                    Song(
+                                        id = suggestion.id,
+                                        title = suggestion.title,
+                                        artist = suggestion.subtitle,
+                                        explicitArtworkUrl = suggestion.artworkUrl
+                                    )
+                                },
+                                artists = suggestions.filter { it.type == "artist" }.map { suggestion ->
+                                    Artist(
+                                        id = suggestion.id,
+                                        name = suggestion.title,
+                                        explicitArtworkUrl = suggestion.artworkUrl
+                                    )
+                                },
+                                albums = suggestions.filter { it.type == "album" }.map { suggestion ->
+                                    Album(
+                                        id = suggestion.id,
+                                        title = suggestion.title,
+                                        artist = suggestion.subtitle,
+                                        explicitArtworkUrl = suggestion.artworkUrl
+                                    )
+                                }
+                            )
+                            synchronized(instantSearchCacheLock) { instantSearchCache[cacheKey] = result }
+                            result
+                        }
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
