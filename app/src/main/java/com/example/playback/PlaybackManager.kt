@@ -422,21 +422,8 @@ class PlaybackManager(
             )
         }
 
-        // Preserve the existing instrumental-to-vocal fallback after retry attempts
-        // are exhausted or when the failure is not a transient network error.
-        if (info.isInstrumental) {
-            Log.w("PlaybackManager", "Instrumental stream failed, falling back to vocal track: ${error.message}")
-            val (currentQueue, currentQueueIndex) = queueManager.getQueueSnapshot()
-            val currentSong = currentQueue.getOrNull(currentQueueIndex)
-            if (currentSong != null) {
-                queueManager.updateSong(currentSong.id) { it.copy(hasInstrumental = false) }
-                playCurrentQueueIndex(targetInstrumental = false)
-            } else {
-                _playbackInfo.value = _playbackInfo.value.copy(
-                    isInstrumental = false
-                )
-            }
-        }
+        // Do not silently substitute vocals when an instrumental stream fails.
+        // Keep the selected variant intact so the failure remains visible and diagnosable.
     }
 
     fun getResolvedArtworkUrl(song: Song): String? {

@@ -314,7 +314,7 @@ class MusicRepository(
             return@withContext matchingInst.audioUrl
         }
 
-        "${ServerUrlConfig.activeServerUrl}/api/songs/${song.id}/audio?variant=instrumental"
+        null
     }
 
     suspend fun resolvePlayableTrack(song: Song, wantInstrumental: Boolean): ResolvedTrack = withContext(Dispatchers.IO) {
@@ -329,7 +329,10 @@ class MusicRepository(
         val instUrl = if (song.hasInstrumentalEffective) {
             "$baseUrl/api/songs/$numericId/audio?variant=instrumental"
         } else null
-        val playableUrl = if (wantInstrumental && instUrl != null) instUrl else normalUrl
+        if (wantInstrumental && instUrl == null) {
+            throw IllegalStateException("Instrumental audio is not available for '${song.title}'")
+        }
+        val playableUrl = if (wantInstrumental) instUrl!! else normalUrl
         Log.d("MusicRepository", "resolvePlayableTrack: title='${song.title}', wantInst=$wantInstrumental")
 
         ResolvedTrack(
