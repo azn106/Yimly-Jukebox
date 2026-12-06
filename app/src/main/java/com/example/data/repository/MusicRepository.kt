@@ -314,7 +314,11 @@ class MusicRepository(
             return@withContext matchingInst.audioUrl
         }
 
-        null
+        // Ask Yimzo for the exact variant even when the cached catalogue flag is
+        // stale or a separate instrumental row was not indexed locally. The API
+        // returns INSTRUMENTAL_AUDIO_MISSING (404) if no instrumental exists;
+        // never silently fall back to the vocal/original stream.
+        "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
     }
 
     suspend fun resolvePlayableTrack(song: Song, wantInstrumental: Boolean): ResolvedTrack = withContext(Dispatchers.IO) {
