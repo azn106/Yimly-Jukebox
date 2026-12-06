@@ -115,6 +115,8 @@ fun YimlyNavigation(
 
     val allSongs by viewModel.allSongs.collectAsState()
     val pagedSongs = viewModel.pagedSongs.collectAsLazyPagingItems()
+    val catalogueSort by viewModel.catalogueSort.collectAsState()
+    val catalogueOrder by viewModel.catalogueOrder.collectAsState()
     val recentlyAdded by viewModel.recentlyAddedSongs.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayedSongs.collectAsState()
     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
@@ -490,6 +492,9 @@ fun YimlyNavigation(
                         MusicLibraryScreen(
                             allSongs = allSongs,
                             pagedSongs = pagedSongs,
+                            catalogueSort = catalogueSort,
+                            catalogueOrder = catalogueOrder,
+                            onCatalogueSortChange = { sort, order -> viewModel.setCatalogueSort(sort, order) },
                             albums = albums,
                             artists = artists,
                             playlists = playlists,
