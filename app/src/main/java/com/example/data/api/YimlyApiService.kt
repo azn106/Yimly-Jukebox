@@ -15,6 +15,7 @@ import com.example.data.models.SharePlaylistRequest
 import com.example.data.models.Song
 import com.example.data.models.UpdatePlaylistRequest
 import com.example.data.models.UserProfile
+import com.example.data.models.UserLookupResponse
 import com.example.data.models.YimlySession
 import okhttp3.ResponseBody
 import retrofit2.http.Body
@@ -40,43 +41,51 @@ interface YimlyApiService {
     // Songs
     @GET("api/songs")
     suspend fun getSongs(
-        @Query("q") query: String? = null,
-        @Query("page") page: Int? = null,
-        @Query("limit") limit: Int? = null
-    ): ResponseBody
+        @Query("query") query: String? = null,
+        @Query("limit") limit: Int? = 500,
+        @Query("offset") offset: Int? = 0
+    ): com.example.data.models.SongPageResponse
 
     @GET("api/songs/{id}")
-    suspend fun getSongById(@Path("id") id: String): Song
+    suspend fun getSongById(@Path("id") id: String): com.example.data.models.SongResponse
+
+    @POST("api/songs/{id}/stream-ticket")
+    suspend fun issueStreamTicket(@Path("id") id: Long): com.example.data.models.StreamTicketResponse
 
     // Albums
     @GET("api/albums")
-    suspend fun getAlbums(): List<Album>
+    suspend fun getAlbums(): com.example.data.models.AlbumListResponse
 
-    @GET("api/albums/{id}/songs")
-    suspend fun getAlbumSongs(@Path("id") id: String): List<Song>
+    @GET("api/songs")
+    suspend fun getAlbumSongs(
+        @Query("albumId") albumId: Long,
+        @Query("limit") limit: Int = 500
+    ): com.example.data.models.SongPageResponse
 
     // Artists
     @GET("api/artists")
-    suspend fun getArtists(): List<Artist>
+    suspend fun getArtists(): com.example.data.models.ArtistListResponse
 
-    @GET("api/artists/{id}/songs")
-    suspend fun getArtistSongs(@Path("id") id: String): List<Song>
+    @GET("api/songs")
+    suspend fun getArtistSongs(
+        @Query("artistId") artistId: Long,
+        @Query("limit") limit: Int = 500
+    ): com.example.data.models.SongPageResponse
 
     // Playlists
     @GET("api/playlists")
-    suspend fun getPlaylists(): List<Playlist>
+    suspend fun getPlaylists(): com.example.data.models.PlaylistListResponse
 
     @GET("api/playlists/{id}")
-    suspend fun getPlaylistById(@Path("id") id: String): Playlist
+    suspend fun getPlaylistById(@Path("id") id: String): com.example.data.models.PlaylistDetailResponse
 
-    @GET("api/playlists/{id}/songs")
-    suspend fun getPlaylistSongs(@Path("id") id: String): List<Song>
+    // Playlist song membership is returned by GET /api/playlists/{id}.
 
     @POST("api/playlists")
-    suspend fun createPlaylist(@Body request: CreatePlaylistRequest): Playlist
+    suspend fun createPlaylist(@Body request: CreatePlaylistRequest): com.example.data.models.PlaylistResponse
 
-    @PUT("api/playlists/{id}")
-    suspend fun updatePlaylist(@Path("id") id: String, @Body request: UpdatePlaylistRequest): Playlist
+    @retrofit2.http.PATCH("api/playlists/{id}")
+    suspend fun updatePlaylist(@Path("id") id: String, @Body request: UpdatePlaylistRequest): com.example.data.models.PlaylistResponse
 
     @POST("api/playlists/{id}/cover")
     suspend fun uploadPlaylistCover(
@@ -97,18 +106,12 @@ interface YimlyApiService {
     @POST("api/playlists/{id}/share")
     suspend fun sharePlaylist(@Path("id") id: String, @Body request: SharePlaylistRequest): Map<String, Any>
 
-    @GET("api/playlists/{id}/collaborators")
-    suspend fun getCollaborators(@Path("id") id: String): List<Collaborator>
-
-    @DELETE("api/playlists/{id}/collaborators/{userId}")
-    suspend fun removeCollaborator(@Path("id") playlistId: String, @Path("userId") userId: String): Map<String, Any>
-
-    @DELETE("api/playlists/{id}/share/{userId}")
-    suspend fun revokeShare(@Path("id") playlistId: String, @Path("userId") userId: String): Map<String, Any>
+    @GET("api/users/lookup")
+    suspend fun lookupUser(@Query("username") username: String): UserLookupResponse
 
     // Favorites
     @GET("api/favorites")
-    suspend fun getFavorites(): List<Song>
+    suspend fun getFavorites(): com.example.data.models.FavoritesResponse
 
     @POST("api/favorites/{songId}")
     suspend fun addFavorite(@Path("songId") songId: String): Map<String, Any>
@@ -122,28 +125,16 @@ interface YimlyApiService {
 
     // Lyrics
     @GET("api/songs/{songId}/lyrics")
-    suspend fun getLyrics(@Path("songId") songId: String): okhttp3.ResponseBody
+    suspend fun getLyrics(@Path("songId") songId: String): com.example.data.models.LyricsResponse
 
-    @POST("api/songs/{id}/lrc")
-    suspend fun createLyrics(@Path("id") id: String, @Body body: okhttp3.RequestBody): okhttp3.ResponseBody
-
-    @PUT("api/songs/{id}/lrc")
-    suspend fun updateLyrics(@Path("id") id: String, @Body body: okhttp3.RequestBody): okhttp3.ResponseBody
-
-    @retrofit2.http.PATCH("api/songs/{id}/lrc")
-    suspend fun patchLyrics(@Path("id") id: String, @Body body: okhttp3.RequestBody): okhttp3.ResponseBody
-
-    @PUT("api/songs/{id}/lrc")
-    suspend fun updateLyricsJson(@Path("id") id: String, @Body request: Map<String, String>): Map<String, Any>
+    @retrofit2.http.PUT("api/songs/{id}/lyrics")
+    suspend fun saveLyrics(@Path("id") id: String, @Body request: com.example.data.models.SaveLyricsRequest): Map<String, Any>
 
     @DELETE("api/songs/{id}/lrc")
     suspend fun deleteLrc(@Path("id") id: String): Map<String, Any>
 
     @DELETE("api/songs/{id}")
     suspend fun deleteSong(@Path("id") id: String): Map<String, Any>
-
-    @GET("api/songs/{id}/lyrics/offset")
-    suspend fun getLyricsOffset(@Path("id") id: String): com.example.data.models.LyricsOffsetResponse
 
     @PUT("api/songs/{id}/lyrics/offset")
     suspend fun updateLyricsOffset(@Path("id") id: String, @Body request: com.example.data.models.UpdateLyricsOffsetRequest): Map<String, Any>
