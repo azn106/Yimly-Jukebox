@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
@@ -103,6 +104,7 @@ fun SearchScreen(
     onAddToNowPlaying: (Song) -> Unit = onAddToQueue,
     onAddToPlaylist: (Song) -> Unit = {},
     onDownloadExternalSong: (ExternalTrack) -> Unit = {},
+    onCancelExternalDownload: (ExternalTrack) -> Unit = {},
     onAddExternalSongToPlaylist: (ExternalTrack) -> Unit = {},
     downloadProgressMap: Map<String, Int> = emptyMap(),
     downloadStatusMap: Map<String, String> = emptyMap(),
@@ -507,6 +509,7 @@ fun SearchScreen(
                             status = downloadStatusMap[trackKey],
                             progress = downloadProgressMap[trackKey],
                             onDownloadClick = { checkAndDownload(externalTrack) },
+                            onCancelClick = { onCancelExternalDownload(externalTrack) },
                             onAddToPlaylistClick = { checkAndAddToPlaylist(externalTrack) },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp)
                         )
@@ -523,6 +526,7 @@ fun ExternalSongItemRow(
     status: String?,
     progress: Int?,
     onDownloadClick: () -> Unit,
+    onCancelClick: () -> Unit = {},
     onAddToPlaylistClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -666,8 +670,16 @@ fun ExternalSongItemRow(
                         }
                     }
                     isInProgress -> {
-                        // Icon hidden during progress as requested
-                        Spacer(modifier = Modifier.size(40.dp))
+                        IconButton(
+                            onClick = onCancelClick,
+                            modifier = Modifier.testTag("cancel_download_external_${track.title}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cancel download",
+                                tint = Color(0xFFFF5252)
+                            )
+                        }
                     }
                     isFailed || isCancelled -> {
                         IconButton(
