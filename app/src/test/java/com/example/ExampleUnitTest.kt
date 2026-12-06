@@ -120,7 +120,7 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun instrumentalOnlyCatalogueEntryStartsInInstrumentalMode() {
+  fun instrumentalCatalogueEntryUsesInstrumentalAsItsPrimaryAudioVariant() {
     val song = Song(
       id = "51",
       title = "Instrumental-only song",
@@ -130,11 +130,12 @@ class ExampleUnitTest {
       hasInstrumental = true
     )
 
-    assertTrue(com.example.playback.resolveInitialInstrumentalMode(song, requestedInstrumental = false))
+    assertEquals("instrumental", song.primaryAudioVariant)
+    assertTrue(song.audioUrl.endsWith("/api/songs/51/audio?variant=instrumental"))
   }
 
   @Test
-  fun normalCatalogueEntryKeepsOriginalModeUnlessInstrumentalWasRequested() {
+  fun originalCatalogueEntryKeepsOriginalAsItsPrimaryAudioVariant() {
     val song = Song(
       id = "52",
       title = "Original song",
@@ -144,8 +145,7 @@ class ExampleUnitTest {
       hasInstrumental = true
     )
 
-    assertFalse(com.example.playback.resolveInitialInstrumentalMode(song, requestedInstrumental = false))
-    assertTrue(com.example.playback.resolveInitialInstrumentalMode(song, requestedInstrumental = true))
+    assertEquals("original", song.primaryAudioVariant)
   }
 
   @Test
