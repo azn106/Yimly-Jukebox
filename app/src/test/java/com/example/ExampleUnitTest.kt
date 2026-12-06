@@ -120,6 +120,35 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun instrumentalOnlyCatalogueEntryStartsInInstrumentalMode() {
+    val song = Song(
+      id = "51",
+      title = "Instrumental-only song",
+      variant = "instrumental",
+      isInstrumental = true,
+      hasOriginal = false,
+      hasInstrumental = true
+    )
+
+    assertTrue(com.example.playback.resolveInitialInstrumentalMode(song, requestedInstrumental = false))
+  }
+
+  @Test
+  fun normalCatalogueEntryKeepsOriginalModeUnlessInstrumentalWasRequested() {
+    val song = Song(
+      id = "52",
+      title = "Original song",
+      variant = "original",
+      isInstrumental = false,
+      hasOriginal = true,
+      hasInstrumental = true
+    )
+
+    assertFalse(com.example.playback.resolveInitialInstrumentalMode(song, requestedInstrumental = false))
+    assertTrue(com.example.playback.resolveInitialInstrumentalMode(song, requestedInstrumental = true))
+  }
+
+  @Test
   fun songWithoutAnyArtworkDoesNotInventAnArtworkRequest() {
     val song = Song(id = "42", title = "No artwork")
     assertNull(song.artworkUrl)
