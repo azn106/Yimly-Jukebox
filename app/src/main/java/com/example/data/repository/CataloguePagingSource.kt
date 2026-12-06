@@ -1,0 +1,34 @@
+package com.example.data.repository
+
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import com.example.data.api.YimlyApiService
+import com.example.data.models.Song
+
+/** A network-backed catalogue page. PostgreSQL remains the source of truth. */
+class CataloguePagingSource(
+    private val api: YimlyApiService,
+    private val sort: String,
+    private val order: String
+) : PagingSource<String, Song>() {
+    override suspend fun load(params: LoadParams<String>): LoadResult<String, Song> {
+        return try {
+            val page = api.getSongs(
+                sort = sort,
+                order = order,
+                limit = params.loadSize.coerceIn(1, 100),
+                cursor = params.key
+            )
+            LoadResult.Page(
+                data = page.items.filterNot { it.isInstrumentalTrack },
+                prevKey = null,
+                nextKey = page.nextCursor
+            )
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            LoadResult.Error(error)
+        }
+    }
+
+    override fun getRefreshKey(state: PagingState<String, Song>): String? = null
+}
