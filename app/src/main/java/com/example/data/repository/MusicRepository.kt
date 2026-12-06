@@ -326,10 +326,10 @@ class MusicRepository(
         val numericId = song.id.toLongOrNull()
             ?: throw IllegalArgumentException("Song ID must be numeric to request an audio stream")
         val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=original"
-        val instUrl = if (song.hasInstrumentalEffective) {
-            "$baseUrl/api/songs/$numericId/audio?variant=instrumental"
-        } else null
-        if (wantInstrumental && instUrl == null) {
+        // Resolve either the song's attached instrumental asset or a separately
+        // indexed instrumental track linked by ID/title; never substitute vocals.
+        val instUrl = findInstrumentalAudioUrl(song)
+        if (wantInstrumental && instUrl.isNullOrBlank()) {
             throw IllegalStateException("Instrumental audio is not available for '${song.title}'")
         }
         val playableUrl = if (wantInstrumental) instUrl!! else normalUrl
