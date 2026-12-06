@@ -969,6 +969,8 @@ class MainViewModel(
     }
 
     fun getSongsForAlbum(albumTitle: String) = musicRepository.getSongsByAlbum(albumTitle)
+    fun getSongsForAlbumId(albumId: String) = musicRepository.getSongsByAlbumId(albumId)
+    fun getSongsForArtistId(artistId: String) = musicRepository.getSongsByArtistId(artistId)
 
     fun getSongsForArtist(artistName: String) = musicRepository.getSongsByArtist(artistName)
 
