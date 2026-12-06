@@ -1252,7 +1252,7 @@ class MusicRepository(
             }
 
             val failedEndpoints = buildList {
-                if (remoteSongs == null || !isCompleteSync) add("song catalogue")
+                // The main song catalogue is deliberately server-paged and is not a sync endpoint.
                 if (remoteFavorites == null) add("favorites")
                 if (remoteAlbums == null) add("albums")
                 if (remoteArtists == null) add("artists")
