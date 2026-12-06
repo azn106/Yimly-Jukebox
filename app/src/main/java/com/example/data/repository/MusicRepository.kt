@@ -124,6 +124,20 @@ class MusicRepository(
             pagingSourceFactory = { CataloguePagingSource(apiService, sort, order) }
         ).flow
 
+    fun pagedAlbums(): Flow<PagingData<Album>> =
+        Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = { AlbumCataloguePagingSource(apiService) }
+        ).flow
+
+    fun pagedArtists(): Flow<PagingData<Artist>> =
+        Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = { ArtistCataloguePagingSource(apiService) }
+        ).flow
+
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun networkConnectivityFlow(): Flow<Boolean> = callbackFlow {
@@ -1135,26 +1149,10 @@ class MusicRepository(
                 // The main catalogue is intentionally not synced into Room.
                 val songsResult = Pair<List<Song>?, Boolean>(null, false)
                 val favoritesDeferred = async { fetchFavoriteSongs() }
-                val albumsDeferred = async {
-                    try {
-                        apiService.getAlbums().albums
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        Log.w("MusicRepository", "Failed to fetch remote albums; retaining local cache", e)
-                        null
-                    }
-                }
-                val artistsDeferred = async {
-                    try {
-                        apiService.getArtists().artists
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        Log.w("MusicRepository", "Failed to fetch remote artists; retaining local cache", e)
-                        null
-                    }
-                }
+                // Album and artist metadata is browsed through Paging 3 directly
+                // from Yimzo. Never download either complete catalogue into Room.
+                val albumsDeferred = async<List<Album>?> { null }
+                val artistsDeferred = async<List<Artist>?> { null }
                 val playlistsDeferred = async {
                     try {
                         apiService.getPlaylists().playlists
@@ -1277,8 +1275,6 @@ class MusicRepository(
             val failedEndpoints = buildList {
                 // The main song catalogue is deliberately server-paged and is not a sync endpoint.
                 if (remoteFavorites == null) add("favorites")
-                if (remoteAlbums == null) add("albums")
-                if (remoteArtists == null) add("artists")
                 if (remotePlaylists == null) add("playlists")
                 if (playlistDetailFailures > 0) add("playlist tracks")
             }
