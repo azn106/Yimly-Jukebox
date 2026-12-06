@@ -1047,6 +1047,30 @@ class MusicRepository(
      * A partial or inconsistent sequence is never treated as a complete sync,
      * so an interrupted page fetch cannot cause cached songs to be deleted.
      */
+    /** Fetch only the signed-in user's favourites; this is a bounded subset, not a full catalogue sync. */
+    private suspend fun fetchFavoriteSongs(): List<Song>? {
+        val collected = mutableListOf<Song>()
+        var cursor: String? = null
+        var expectedTotal: Int? = null
+        try {
+            do {
+                val page = apiService.getSongs(limit = 500, cursor = cursor, favoritesOnly = true)
+                if (expectedTotal == null) expectedTotal = page.total
+                if (page.total != expectedTotal) return null
+                collected.addAll(page.items)
+                cursor = page.nextCursor
+                if (page.items.isEmpty() && cursor != null) return null
+            } while (cursor != null)
+            if (collected.distinctBy { it.id.trim() }.size != (expectedTotal ?: 0)) return null
+            return collected.distinctBy { it.id.trim() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Failed to fetch favourite tracks; retaining cached favourites", error)
+            return null
+        }
+    }
+
     private suspend fun fetchAllRemoteSongs(): Pair<List<Song>?, Boolean> {
         val collected = mutableListOf<Song>()
         var offset = 0
@@ -1121,16 +1145,7 @@ class MusicRepository(
                 // Do not download the complete song catalogue into Room. Browsing and search
                 // are served by pagedSongs() and searchInstant(); Room remains a small cache.
                 val songsDeferred = async { Pair<List<Song>?, Boolean>(null, false) }
-                val favoritesDeferred = async {
-                    try {
-                        apiService.getFavorites()
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        Log.w("MusicRepository", "Failed to fetch remote favorites; retaining local cache", e)
-                        null
-                    }
-                }
+                val favoritesDeferred = async { fetchFavoriteSongs() }
                 val albumsDeferred = async {
                     try {
                         apiService.getAlbums().albums
@@ -1166,11 +1181,7 @@ class MusicRepository(
                 SyncBatch(
                     remoteSongs = songsResult.first,
                     isCompleteSync = songsResult.second,
-                    remoteFavorites = favoritesDeferred.await()?.let { favoriteResponse ->
-                        val catalogue = songsResult.first ?: return@let null
-                        if (!songsResult.second) return@let null
-                        catalogue.filter { song -> song.id.toLongOrNull() in favoriteResponse.songIds }
-                    },
+                    remoteFavorites = favoritesDeferred.await(),
                     remoteAlbums = albumsDeferred.await(),
                     remoteArtists = artistsDeferred.await(),
                     remotePlaylists = playlistsDeferred.await()
@@ -1202,8 +1213,9 @@ class MusicRepository(
             // A successful empty response means there are no favorites. A null
             // response means the endpoint failed, so retain the current local state.
             if (remoteFavorites != null) {
-                val favIds = remoteFavorites.map { it.id.trim() }.filter { it.isNotBlank() }
-                musicDao.replaceFavorites(favIds)
+                val cleanFavorites = remoteFavorites.filter { it.id.isNotBlank() }.distinctBy { it.id.trim() }
+                if (cleanFavorites.isNotEmpty()) musicDao.upsertSongs(cleanFavorites.map { it.toEntity() })
+                musicDao.replaceFavorites(cleanFavorites.map { it.id.trim() })
             }
 
             // 3. Process and persist albums
