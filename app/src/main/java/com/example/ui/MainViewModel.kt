@@ -98,7 +98,20 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsDisplayConfig())
 
     // Music Catalog Flows
-    val pagedSongs = musicRepository.pagedSongs().cachedIn(viewModelScope)
+    private val catalogueSortState = MutableStateFlow("title")
+    private val catalogueOrderState = MutableStateFlow("asc")
+    val catalogueSort: StateFlow<String> = catalogueSortState.asStateFlow()
+    val catalogueOrder: StateFlow<String> = catalogueOrderState.asStateFlow()
+    val pagedSongs = combine(catalogueSortState, catalogueOrderState) { sort, order -> sort to order }
+        .flatMapLatest { (sort, order) -> musicRepository.pagedSongs(sort, order) }
+        .cachedIn(viewModelScope)
+
+    fun setCatalogueSort(sort: String, order: String = catalogueOrderState.value) {
+        if (sort !in setOf("title", "artist", "album", "recent", "duration")) return
+        if (order !in setOf("asc", "desc")) return
+        catalogueSortState.value = sort
+        catalogueOrderState.value = order
+    }
 
     val allSongs: StateFlow<List<Song>> = musicRepository.allSongs
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
