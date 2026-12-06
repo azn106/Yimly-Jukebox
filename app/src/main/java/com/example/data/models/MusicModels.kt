@@ -74,13 +74,16 @@ data class Song(
     @Json(name = "lyricOffset") val lyricOffset: Long? = null,
     @Json(name = "added_at") val addedAt: Long = System.currentTimeMillis()
 ) {
-    val artworkUrl: String?
+    val rawArtworkUrl: String?
         get() =
-            resolveArtworkUrl(explicitArtworkUrl)
-                ?: resolveArtworkUrl(legacyArtworkUrl)
-                ?: resolveArtworkUrl(artistArtworkUrl)
-                ?: resolveArtworkUrl(albumArtworkUrl)
-                ?: if (hasArtwork) resolveArtworkUrl("/api/songs/$id/artwork") else null
+            explicitArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: legacyArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: artistArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: albumArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: if (hasArtwork) "/api/songs/$id/artwork" else null
+
+    val artworkUrl: String?
+        get() = resolveArtworkUrl(rawArtworkUrl)
 
     val effectiveMainAudioPath: String?
         get() = mainAudioPath ?: mainAudioPathSnake
@@ -200,11 +203,14 @@ data class Album(
     @Json(name = "song_count") val songCount: Int = 0,
     @Json(name = "description") val description: String? = null
 ) {
-    val artworkUrl: String?
+    val rawArtworkUrl: String?
         get() =
-            resolveArtworkUrl(explicitArtworkUrl)
-                ?: resolveArtworkUrl(legacyArtworkUrl)
-                ?: if (!artworkPath.isNullOrBlank()) resolveArtworkUrl("/api/albums/$id/artwork") else null
+            explicitArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: legacyArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: if (!artworkPath.isNullOrBlank()) "/api/albums/$id/artwork" else null
+
+    val artworkUrl: String?
+        get() = resolveArtworkUrl(rawArtworkUrl)
 }
 
 @JsonClass(generateAdapter = true)
@@ -219,11 +225,14 @@ data class Artist(
     @Json(name = "song_count") val songCount: Int = 0,
     @Json(name = "genres") val genres: List<String> = emptyList()
 ) {
-    val avatarUrl: String?
+    val rawArtworkUrl: String?
         get() =
-            resolveArtworkUrl(explicitAvatarUrl)
-                ?: resolveArtworkUrl(explicitArtworkUrl)
-                ?: if (!artworkPath.isNullOrBlank()) resolveArtworkUrl("/api/artists/$id/artwork") else null
+            explicitAvatarUrl?.takeIf { it.isNotBlank() }
+                ?: explicitArtworkUrl?.takeIf { it.isNotBlank() }
+                ?: if (!artworkPath.isNullOrBlank()) "/api/artists/$id/artwork" else null
+
+    val avatarUrl: String?
+        get() = resolveArtworkUrl(rawArtworkUrl)
 }
 
 @JsonClass(generateAdapter = true)
