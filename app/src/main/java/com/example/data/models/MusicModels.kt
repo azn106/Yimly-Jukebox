@@ -364,10 +364,20 @@ data class LyricsOffsetResponse(
 data class SongResponse(@Json(name = "song") val song: Song)
 
 @JsonClass(generateAdapter = true)
-data class ArtistListResponse(@Json(name = "artists") val artists: List<Artist>)
+data class ArtistListResponse(
+    @Json(name = "artists") val artists: List<Artist> = emptyList(),
+    @Json(name = "items") val items: List<Artist> = emptyList(),
+    @Json(name = "total") val total: Int = 0,
+    @Json(name = "nextCursor") val nextCursor: String? = null
+)
 
 @JsonClass(generateAdapter = true)
-data class AlbumListResponse(@Json(name = "albums") val albums: List<Album>)
+data class AlbumListResponse(
+    @Json(name = "albums") val albums: List<Album> = emptyList(),
+    @Json(name = "items") val items: List<Album> = emptyList(),
+    @Json(name = "total") val total: Int = 0,
+    @Json(name = "nextCursor") val nextCursor: String? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class PlaylistListResponse(@Json(name = "playlists") val playlists: List<Playlist>)
