@@ -86,8 +86,8 @@ fun HomeScreen(
     recentlyPlayed: List<Song>,
     recentlyAdded: List<Song>,
     favoriteSongs: List<Song>,
-    albums: List<Album>,
-    artists: List<Artist>,
+    pagedAlbums: LazyPagingItems<Album>,
+    pagedArtists: LazyPagingItems<Artist>,
     playlists: List<Playlist>,
     currentSong: Song?,
     isPlaying: Boolean,
@@ -319,14 +319,15 @@ fun HomeScreen(
         }
 
         // 6. Featured Albums
-        if (albums.isNotEmpty()) {
+        if (pagedAlbums.itemCount > 0 || pagedAlbums.loadState.refresh is LoadState.Loading) {
             item {
                 SectionHeader(title = "Albums")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(albums) { album ->
+                    items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "home-album-$index" }) { index ->
+                        val album = pagedAlbums[index] ?: return@items
                         MediaCard(
                             title = album.title,
                             subtitle = "${album.artist} • ${album.year ?: ""}",
@@ -341,14 +342,15 @@ fun HomeScreen(
         }
 
         // 7. Artists Section
-        if (artists.isNotEmpty()) {
+        if (pagedArtists.itemCount > 0 || pagedArtists.loadState.refresh is LoadState.Loading) {
             item {
                 SectionHeader(title = "Artists")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(artists) { artist ->
+                    items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "home-artist-$index" }) { index ->
+                        val artist = pagedArtists[index] ?: return@items
                         ArtistAvatarItem(
                             artist = artist,
                             onClick = { onArtistClick(artist) }
