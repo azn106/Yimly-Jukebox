@@ -80,7 +80,7 @@ data class Song(
                 ?: legacyArtworkUrl?.takeIf { it.isNotBlank() }
                 ?: artistArtworkUrl?.takeIf { it.isNotBlank() }
                 ?: albumArtworkUrl?.takeIf { it.isNotBlank() }
-                ?: if (hasArtwork) "/api/songs/$id/artwork" else null
+                ?: if (hasArtwork || !artworkPath.isNullOrBlank()) "/api/songs/$id/artwork" else null
 
     val artworkUrl: String?
         get() = resolveArtworkUrl(rawArtworkUrl)
