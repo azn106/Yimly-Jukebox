@@ -28,6 +28,8 @@ data class Song(
     @Json(name = "is_instrumental") val isInstrumentalField: Boolean? = null,
     @Json(name = "isInstrumental") val isInstrumental: Boolean = false,
     @Json(name = "version") val version: String? = null,
+    @Json(name = "variant") val variant: String? = null,
+    @Json(name = "hasOriginal") val hasOriginal: Boolean = true,
     @Json(name = "type") val type: String? = null,
     @Json(name = "trackType") val trackType: String? = null,
     @Json(name = "instrumentalSongId") val instrumentalSongId: String? = null,
@@ -102,6 +104,7 @@ data class Song(
     val isInstrumentalTrack: Boolean
         get() {
             if (isInstrumental || isInstrumentalField == true) return true
+            if (variant?.equals("instrumental", ignoreCase = true) == true) return true
             if (version?.trim()?.equals("instrumental", ignoreCase = true) == true) return true
             if (type?.trim()?.equals("instrumental", ignoreCase = true) == true) return true
             if (trackType?.trim()?.equals("instrumental", ignoreCase = true) == true) return true
@@ -234,15 +237,8 @@ data class Playlist(
                     }
                 }
             }
-            val baseUrl = ServerUrlConfig.activeServerUrl.trimEnd('/')
-            val timestamp = updatedAt ?: createdAt
-            val tParam = if (!timestamp.isNullOrBlank()) {
-                val parsed = timestamp.toLongOrNull()
-                if (parsed != null) parsed else timestamp.hashCode().toLong().let { if (it < 0) -it else it }
-            } else {
-                System.currentTimeMillis()
-            }
-            return "$baseUrl/api/playlists/$id/cover?t=$tParam"
+            // Yimzo does not expose playlist cover storage yet; do not fabricate a URL.
+            return null
         }
 }
 
