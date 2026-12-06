@@ -1,0 +1,6 @@
+{
+  "name": "Yimly Jukebox",
+  "description": "Yimly Jukebox music streaming application powered by Yimzo backend",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

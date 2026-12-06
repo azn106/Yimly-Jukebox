@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Yimly Jukebox</string>
+    <string name="playback_notification_channel_name">Playback Notification</string>
+    <string name="playback_notification_channel_description">Shows currently playing music controls</string>
+</resources>
