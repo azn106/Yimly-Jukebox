@@ -43,6 +43,19 @@ The active Android calls have matching Yimzo routes and compatible response/requ
 
 ## Behavioural parity review
 
+A direct source comparison against OG found these important user-experience files are byte-for-byte identical:
+
+- `PlaybackQueueManager.kt`
+- `YimlySessionCallback.kt`
+- `YimlyPlaybackService.kt`
+- `PlaybackClient.kt`
+- `PlaybackSnapshotRepository.kt`
+- `LyricsView.kt`
+- `FullscreenLyricsDialog.kt`
+- `SettingsScreen.kt`
+
+`PlaylistDetailScreen.kt` differs only in the sharing-permission choice: OG offers View Only / Can Edit, while Jukebox currently explains that shared users are view-only.
+
 | Area | Audit result |
 |---|---|
 | Login/session restore/logout | Cookie capture plus bearer/cookie requests are implemented; OG auth/streaming regression tests are now included |
