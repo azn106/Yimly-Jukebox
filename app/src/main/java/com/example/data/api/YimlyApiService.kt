@@ -5,18 +5,15 @@ import com.example.data.models.Album
 import com.example.data.models.Artist
 import com.example.data.models.Collaborator
 import com.example.data.models.CreatePlaylistRequest
-import com.example.data.models.GuestSongRequest
 import com.example.data.models.LoginRequest
 import com.example.data.models.LoginResponse
 import com.example.data.models.LyricsData
 import com.example.data.models.Playlist
-import com.example.data.models.SearchResult
 import com.example.data.models.SharePlaylistRequest
 import com.example.data.models.Song
 import com.example.data.models.UpdatePlaylistRequest
 import com.example.data.models.UserProfile
 import com.example.data.models.UserLookupResponse
-import com.example.data.models.YimlySession
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -119,10 +116,6 @@ interface YimlyApiService {
     @DELETE("api/favorites/{songId}")
     suspend fun removeFavorite(@Path("songId") songId: String): Map<String, Any>
 
-    // Search
-    @GET("api/search")
-    suspend fun search(@Query("q") query: String): SearchResult
-
     // Lyrics
     @GET("api/songs/{songId}/lyrics")
     suspend fun getLyrics(@Path("songId") songId: String): com.example.data.models.LyricsResponse
@@ -151,19 +144,5 @@ interface YimlyApiService {
     @retrofit2.http.DELETE("api/downloader/jobs/{jobId}")
     suspend fun cancelDownloadJob(@Path("jobId") jobId: String): Map<String, Any>
 
-    // Sessions
-    @GET("api/sessions/{code}")
-    suspend fun getSession(@Path("code") code: String): YimlySession
-
-    @POST("api/sessions/create")
-    suspend fun createSession(): YimlySession
-
-    @POST("api/sessions/{code}/join")
-    suspend fun joinSession(@Path("code") code: String): YimlySession
-
-    @POST("api/sessions/{code}/request")
-    suspend fun requestSongInSession(
-        @Path("code") code: String,
-        @Body song: Song
-    ): Map<String, Any>
+    // Room/session coordination uses Yimzo's room API and Socket.IO, not the obsolete /api/sessions routes.
 }
