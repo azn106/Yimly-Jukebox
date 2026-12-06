@@ -130,28 +130,16 @@ interface YimlyApiService {
 
     // Lyrics
     @GET("api/songs/{songId}/lyrics")
-    suspend fun getLyrics(@Path("songId") songId: String): okhttp3.ResponseBody
+    suspend fun getLyrics(@Path("songId") songId: String): com.example.data.models.LyricsResponse
 
-    @POST("api/songs/{id}/lrc")
-    suspend fun createLyrics(@Path("id") id: String, @Body body: okhttp3.RequestBody): okhttp3.ResponseBody
-
-    @PUT("api/songs/{id}/lrc")
-    suspend fun updateLyrics(@Path("id") id: String, @Body body: okhttp3.RequestBody): okhttp3.ResponseBody
-
-    @retrofit2.http.PATCH("api/songs/{id}/lrc")
-    suspend fun patchLyrics(@Path("id") id: String, @Body body: okhttp3.RequestBody): okhttp3.ResponseBody
-
-    @PUT("api/songs/{id}/lrc")
-    suspend fun updateLyricsJson(@Path("id") id: String, @Body request: Map<String, String>): Map<String, Any>
+    @retrofit2.http.PUT("api/songs/{id}/lyrics")
+    suspend fun saveLyrics(@Path("id") id: String, @Body request: com.example.data.models.SaveLyricsRequest): Map<String, Any>
 
     @DELETE("api/songs/{id}/lrc")
     suspend fun deleteLrc(@Path("id") id: String): Map<String, Any>
 
     @DELETE("api/songs/{id}")
     suspend fun deleteSong(@Path("id") id: String): Map<String, Any>
-
-    @GET("api/songs/{id}/lyrics/offset")
-    suspend fun getLyricsOffset(@Path("id") id: String): com.example.data.models.LyricsOffsetResponse
 
     @PUT("api/songs/{id}/lyrics/offset")
     suspend fun updateLyricsOffset(@Path("id") id: String, @Body request: com.example.data.models.UpdateLyricsOffsetRequest): Map<String, Any>
