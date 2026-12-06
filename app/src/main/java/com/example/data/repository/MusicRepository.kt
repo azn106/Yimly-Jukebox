@@ -672,8 +672,8 @@ class MusicRepository(
         // Fetch from API
         var rawRemote: String? = null
         try {
-            val responseBody = apiService.getLyrics(cleanSongId)
-            rawRemote = responseBody.string()
+            val response = apiService.getLyrics(cleanSongId)
+            rawRemote = if (formatMode == LyricsFormatMode.ELRC) response.elrc ?: response.lrc else response.lrc ?: response.elrc
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -739,8 +739,8 @@ class MusicRepository(
 
     suspend fun getLyricsText(songId: String): String = withContext(Dispatchers.IO) {
         try {
-            val responseBody = apiService.getLyrics(songId)
-            return@withContext responseBody.string()
+            val response = apiService.getLyrics(songId)
+            return@withContext response.lrc ?: response.elrc.orEmpty()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -751,24 +751,10 @@ class MusicRepository(
 
     suspend fun updateLyrics(songId: String, lrcText: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val body = okhttp3.RequestBody.create("text/plain; charset=utf-8".toMediaType(), lrcText)
-            try {
-                apiService.updateLyrics(songId, body)
-            } catch (e: HttpException) {
-                if (e.code() == 404 || e.code() == 405) {
-                    try {
-                        apiService.createLyrics(songId, body)
-                    } catch (e2: HttpException) {
-                        if (e2.code() == 404 || e2.code() == 405) {
-                            apiService.patchLyrics(songId, body)
-                        } else {
-                            throw e2
-                        }
-                    }
-                } else {
-                    throw e
-                }
-            }
+            apiService.saveLyrics(
+                songId,
+                com.example.data.models.SaveLyricsRequest(format = "lrc", content = lrcText)
+            )
             musicDao.deleteAllLyricResourcesForSong(songId.trim())
             Result.success(Unit)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -805,10 +791,10 @@ class MusicRepository(
         }
     }
 
-    suspend fun getLyricsOffset(songId: String): Long? = withContext(Dispatchers.IO) {
+    suspend fun getLyricsOffset(songId: String, format: String = "lrc"): Long? = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.getLyricsOffset(songId)
-            return@withContext response.lyricOffset
+            val response = apiService.getLyrics(songId)
+            if (format.equals("elrc", ignoreCase = true)) response.elrcOffsetMs else response.lrcOffsetMs
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -817,9 +803,12 @@ class MusicRepository(
         }
     }
 
-    suspend fun updateLyricsOffset(songId: String, offsetMs: Long): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updateLyricsOffset(songId: String, offsetMs: Long, format: String = "lrc"): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            apiService.updateLyricsOffset(songId, com.example.data.models.UpdateLyricsOffsetRequest(offsetMs))
+            apiService.updateLyricsOffset(
+                songId,
+                com.example.data.models.UpdateLyricsOffsetRequest(format = format.lowercase(), offsetMs = offsetMs)
+            )
             musicDao.updateSongLyricOffset(songId.trim(), offsetMs)
             Result.success(Unit)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
