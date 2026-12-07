@@ -197,10 +197,10 @@ class AuthInterceptorAndStreamingTest {
             return captured!!
         }
 
-        val apiReq = executeWithUrl("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs"")
+        val apiReq = executeWithUrl("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs")
         assertEquals("application/json", apiReq.header("Accept"))
 
-        val audioReq = executeWithUrl("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs"/123/audio")
+        val audioReq = executeWithUrl("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/123/audio")
         assertEquals("audio/*, */*", audioReq.header("Accept"))
     }
 
