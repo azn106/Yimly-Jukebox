@@ -146,7 +146,7 @@ fun ArtistDetailScreen(
                         subtitleParts.add(artist.genres.joinToString(", "))
                     }
                     if (songs.itemCount > 0) {
-                        subtitleParts.add("${songs.itemCount} ${if (songs.size == 1) "track" else "tracks"}")
+                        subtitleParts.add("${songs.itemCount} ${if (songs.itemCount == 1) "track" else "tracks"}")
                     }
                     if (artist.monthlyListeners > 0L) {
                         subtitleParts.add("${artist.monthlyListeners / 1_000_000}M listeners")
@@ -168,7 +168,7 @@ fun ArtistDetailScreen(
             }
         }
 
-        if (songs.isNotEmpty()) {
+        if (songs.itemCount > 0) {
             // Action Buttons Row
             item {
                 Row(
