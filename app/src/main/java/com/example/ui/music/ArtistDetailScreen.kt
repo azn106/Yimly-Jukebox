@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,7 +56,7 @@ import com.example.ui.theme.YimlyPink
 @Composable
 fun ArtistDetailScreen(
     artist: Artist,
-    songs: List<Song>,
+    songs: LazyPagingItems<Song>,
     currentSong: Song?,
     isPlaying: Boolean,
     onBack: () -> Unit,
@@ -144,8 +145,8 @@ fun ArtistDetailScreen(
                     if (artist.genres.isNotEmpty()) {
                         subtitleParts.add(artist.genres.joinToString(", "))
                     }
-                    if (songs.isNotEmpty()) {
-                        subtitleParts.add("${songs.size} ${if (songs.size == 1) "track" else "tracks"}")
+                    if (songs.itemCount > 0) {
+                        subtitleParts.add("${songs.itemCount} ${if (songs.size == 1) "track" else "tracks"}")
                     }
                     if (artist.monthlyListeners > 0L) {
                         subtitleParts.add("${artist.monthlyListeners / 1_000_000}M listeners")
@@ -178,7 +179,7 @@ fun ArtistDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
-                        onClick = { songs.firstOrNull()?.let { onSongClick(it, songs) } },
+                        onClick = { songs.itemSnapshotList.items.firstOrNull()?.let { onSongClick(it, songs.itemSnapshotList.items) } },
                         colors = ButtonDefaults.buttonColors(containerColor = YimlyPink, contentColor = Color.White),
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.testTag("artist_play_all_btn")
@@ -189,7 +190,7 @@ fun ArtistDetailScreen(
                     }
 
                     Button(
-                        onClick = { songs.shuffled().firstOrNull()?.let { onSongClick(it, songs.shuffled()) } },
+                        onClick = { songs.itemSnapshotList.items.shuffled().let { loaded -> loaded.firstOrNull()?.let { onSongClick(it, loaded) } } },
                         colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevatedDark),
                         border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceBorderDark),
                         shape = RoundedCornerShape(20.dp),
@@ -207,14 +208,15 @@ fun ArtistDetailScreen(
                 SectionHeader(title = "Popular Tracks")
             }
 
-            items(songs) { song ->
-                SongItemRow(
+            items(count = songs.itemCount) { index ->
+                val song = songs[index]
+                if (song != null) SongItemRow(
                     song = song,
                     isPlaying = isPlaying,
                     isCurrentSong = currentSong?.id == song.id,
-                    onSongClick = { onSongClick(song, songs) },
+                    onSongClick = { onSongClick(song, songs.itemSnapshotList.items) },
                     onToggleFavorite = { onToggleFavorite(song.id) },
-                    onPlay = { onSongClick(song, songs) },
+                    onPlay = { onSongClick(song, songs.itemSnapshotList.items) },
                     onAddToNowPlaying = { onAddToNowPlaying(song) },
                     onAddToPlaylist = { onAddToPlaylist(song) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
