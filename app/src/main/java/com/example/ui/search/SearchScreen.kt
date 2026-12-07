@@ -341,7 +341,8 @@ fun SearchScreen(
             val showPlaylists = selectedFilter == 0 || selectedFilter == 4
 
             val searchPageLoading = fullSearchActive && pagedSearchSongs.loadState.refresh is LoadState.Loading
-            val hasResults = displayedSongs.isNotEmpty() || searchPageLoading ||
+            val searchPageFailed = fullSearchActive && pagedSearchSongs.loadState.refresh is LoadState.Error
+            val hasResults = displayedSongs.isNotEmpty() || searchPageLoading || searchPageFailed ||
                     searchResult.artists.isNotEmpty() ||
                     searchResult.albums.isNotEmpty() ||
                     searchResult.playlists.isNotEmpty() ||
@@ -431,13 +432,22 @@ fun SearchScreen(
                 }
 
                 // Matching Songs
-                if (showSongs && (displayedSongs.isNotEmpty() || searchPageLoading)) {
+                if (showSongs && (displayedSongs.isNotEmpty() || searchPageLoading || searchPageFailed)) {
                     item {
                         SectionHeader(
                             title = if (fullSearchActive) "Songs" else "Songs (${searchResult.songs.size})"
                         )
                     }
                     if (fullSearchActive) {
+                        if (searchPageFailed && pagedSearchSongs.itemCount == 0) {
+                            item {
+                                Text(
+                                    text = "Search failed. Tap to retry.",
+                                    color = TextSecondaryDark,
+                                    modifier = Modifier.fillMaxWidth().clickable { pagedSearchSongs.retry() }.padding(16.dp)
+                                )
+                            }
+                        }
                         items(count = pagedSearchSongs.itemCount, key = { index ->
                             pagedSearchSongs.peek(index)?.id ?: "search-song-$index"
                         }) { index ->
