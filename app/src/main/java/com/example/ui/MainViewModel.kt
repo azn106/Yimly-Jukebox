@@ -189,6 +189,15 @@ class MainViewModel(
             if (q.isBlank()) flowOf(SearchResult()) else musicRepository.searchFlow(q)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, SearchResult())
+    private val submittedSearchQuery = MutableStateFlow("")
+    val fullSearchQuery: StateFlow<String> = submittedSearchQuery.asStateFlow()
+    val pagedSearchSongs = submittedSearchQuery
+        .distinctUntilChanged()
+        .flatMapLatest { query ->
+            if (query.isBlank()) flowOf(androidx.paging.PagingData.empty())
+            else musicRepository.pagedSearchSongs(query)
+        }
+        .cachedIn(viewModelScope)
     private val submittedSearchResult = MutableStateFlow<Pair<String, SearchResult>?>(null)
     val searchResult: StateFlow<SearchResult> = combine(
         typedSearchResult,
@@ -201,16 +210,7 @@ class MainViewModel(
     fun submitFullSearch(query: String) {
         val cleanQuery = query.trim()
         if (cleanQuery.length < 2) return
-        viewModelScope.launch {
-            try {
-                submittedSearchResult.value = cleanQuery to musicRepository.searchFull(cleanQuery)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                android.util.Log.w("MainViewModel", "Full catalogue search failed", error)
-                _uiMessage.value = "Search failed: ${error.message ?: "Unable to search the catalogue"}"
-            }
-        }
+        submittedSearchQuery.value = cleanQuery
     }
 
     // Downloader State
