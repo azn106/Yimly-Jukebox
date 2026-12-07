@@ -128,6 +128,7 @@ fun YimlyNavigation(
 
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResult by viewModel.searchResult.collectAsState()
+    val externalSearchLoading by viewModel.externalSearchLoading.collectAsState()
     val fullSearchQuery by viewModel.fullSearchQuery.collectAsState()
     val pagedSearchSongs = viewModel.pagedSearchSongs.collectAsLazyPagingItems()
     val serverUrl by viewModel.serverUrl.collectAsState()
@@ -528,6 +529,8 @@ fun YimlyNavigation(
                             searchQuery = searchQuery,
                             onQueryChange = { viewModel.searchQuery.value = it },
                             onSearchSubmit = { viewModel.submitFullSearch(it) },
+                            onSearchExternal = { viewModel.searchExternalTracks(it) },
+                            externalSearchLoading = externalSearchLoading,
                             searchResult = searchResult,
                             fullSearchQuery = fullSearchQuery,
                             pagedSearchSongs = pagedSearchSongs,
