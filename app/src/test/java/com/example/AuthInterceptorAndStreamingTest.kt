@@ -52,10 +52,10 @@ class AuthInterceptorAndStreamingTest {
         val configuredBase = "https://yimzo.robinhort.link".toHttpUrl()
 
         // 1. Exact match
-        val backendApiUrl = "${PreferencesManager.DEFAULT_SERVER_URL}/api/songs"".toHttpUrl()
+        val backendApiUrl = "${PreferencesManager.DEFAULT_SERVER_URL}/api/songs".toHttpUrl()
         assertTrue(AuthInterceptor.isBackendUrl(backendApiUrl, configuredBase))
 
-        val backendAudioUrl = "${PreferencesManager.DEFAULT_SERVER_URL}/api/songs"/123/audio?type=main".toHttpUrl()
+        val backendAudioUrl = "${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/123/audio?type=main".toHttpUrl()
         assertTrue(AuthInterceptor.isBackendUrl(backendAudioUrl, configuredBase))
 
         // 2. Lookalike hostnames MUST be rejected
@@ -159,7 +159,7 @@ class AuthInterceptorAndStreamingTest {
             .build()
 
         val req = Request.Builder()
-            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/abc/audio"")
+            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/abc/audio")
             .build()
 
         client.newCall(req).execute().close()
@@ -304,7 +304,7 @@ class AuthInterceptorAndStreamingTest {
 
         // Retrofit generates requests with default server URL
         val req = Request.Builder()
-            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs"")
+            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs")
             .build()
 
         client.newCall(req).execute().close()
