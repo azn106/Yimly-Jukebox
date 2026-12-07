@@ -1007,6 +1007,67 @@ class MainViewModel(
     fun pagedSongsForAlbumId(albumId: String) = musicRepository.pagedAlbumSongs(albumId)
     fun pagedSongsForArtistId(artistId: String) = musicRepository.pagedArtistSongs(artistId)
 
+    fun playAlbumSong(song: Song, albumId: String) {
+        viewModelScope.launch {
+            try {
+                val queue = musicRepository.getAllSongsByAlbumIdForPlayback(albumId)
+                playCollectionQueue(song, queue)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = "Couldn't prepare the full album queue: ${error.message ?: "Unknown error"}"
+            }
+        }
+    }
+
+    fun playArtistSong(song: Song, artistId: String) {
+        viewModelScope.launch {
+            try {
+                val queue = musicRepository.getAllSongsByArtistIdForPlayback(artistId)
+                playCollectionQueue(song, queue)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = "Couldn't prepare the full artist queue: ${error.message ?: "Unknown error"}"
+            }
+        }
+    }
+
+    fun shuffleAlbum(albumId: String) {
+        viewModelScope.launch {
+            try {
+                val queue = musicRepository.getAllSongsByAlbumIdForPlayback(albumId).shuffled()
+                queue.firstOrNull()?.let { playbackClient.playSong(it, queue, 0) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = "Couldn't prepare the album shuffle: ${error.message ?: "Unknown error"}"
+            }
+        }
+    }
+
+    fun shuffleArtist(artistId: String) {
+        viewModelScope.launch {
+            try {
+                val queue = musicRepository.getAllSongsByArtistIdForPlayback(artistId).shuffled()
+                queue.firstOrNull()?.let { playbackClient.playSong(it, queue, 0) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = "Couldn't prepare the artist shuffle: ${error.message ?: "Unknown error"}"
+            }
+        }
+    }
+
+    private fun playCollectionQueue(song: Song, queue: List<Song>) {
+        val startIndex = queue.indexOfFirst { it.id == song.id }
+        if (startIndex < 0) {
+            _uiMessage.value = "The selected track is no longer in this collection. Refresh and try again."
+            return
+        }
+        playbackClient.playSong(song, queue, startIndex)
+    }
+
     fun getSongsForArtist(artistName: String) = musicRepository.getSongsByArtist(artistName)
 
     fun getSongsForPlaylist(playlistId: String) = musicRepository.getSongsForPlaylist(playlistId)
