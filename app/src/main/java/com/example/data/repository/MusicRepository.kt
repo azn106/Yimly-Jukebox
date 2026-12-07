@@ -124,6 +124,13 @@ class MusicRepository(
             pagingSourceFactory = { CataloguePagingSource(apiService, sort, order) }
         ).flow
 
+    fun pagedSearchSongs(query: String): Flow<PagingData<Song>> =
+        Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = { SearchCataloguePagingSource(apiService, query) }
+        ).flow
+
     fun pagedAlbums(): Flow<PagingData<Album>> =
         Pager(
             config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
@@ -824,19 +831,6 @@ class MusicRepository(
     }
 
     suspend fun search(query: String): SearchResult = searchFlow(query).firstOrNull() ?: SearchResult()
-
-    /** Full server-side search is only run on explicit submit; typing continues to use instant suggestions. */
-    suspend fun searchFull(query: String): SearchResult = withContext(Dispatchers.IO) {
-        val cleanQuery = query.trim()
-        if (cleanQuery.length < 2) return@withContext SearchResult()
-        val base = search(cleanQuery)
-        val remoteSongs = apiService.getSongs(query = cleanQuery, limit = 500).items
-            .filterNot { it.isInstrumentalTrack }
-        if (remoteSongs.isNotEmpty()) musicDao.upsertSongs(remoteSongs.map { it.toEntity() })
-        val combinedSongs = (remoteSongs + base.songs).distinctBy { it.id.trim() }
-        base.copy(songs = SearchUtils.sortSongsByRelevance(combinedSongs, cleanQuery))
-    }
-
 
     private suspend fun fallbackLocalSearch(query: String): SearchResult {
         return search(query)
