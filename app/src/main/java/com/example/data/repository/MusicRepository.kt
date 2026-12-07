@@ -256,13 +256,8 @@ class MusicRepository(
         }
     }
 
-    init {
-        if (preferencesManager != null) {
-            coroutineScope.launch(Dispatchers.IO) {
-                syncWithBackend()
-            }
-        }
-    }
+    // Startup sync is owned by MainViewModel's authenticated-state observer.
+    // Avoid a second concurrent sync from repository construction.
 
     val rawAllSongs: Flow<List<Song>> = musicDao.getAllSongs().map { list -> list.map { it.toSong() } }
 
