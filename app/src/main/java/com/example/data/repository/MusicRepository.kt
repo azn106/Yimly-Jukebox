@@ -1,6 +1,9 @@
 package com.example.data.repository
 
 import com.example.data.api.YimlyApiService
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import com.example.data.datastore.PreferencesManager
 import com.example.data.datastore.ServerUrlConfig
 import com.example.data.db.LyricResourceEntity
@@ -20,6 +23,7 @@ import com.example.data.models.Playlist
 import com.example.data.models.SearchResult
 import com.example.data.models.SharePlaylistRequest
 import com.example.data.models.Song
+import com.example.data.models.ExternalTrack
 import com.example.data.models.UpdatePlaylistRequest
 import com.example.lyrics.LyricsFormatUtils
 import com.example.lyrics.LyricsParser
@@ -37,6 +41,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
@@ -95,6 +101,50 @@ class MusicRepository(
 ) {
 
     private val playlistLastSyncTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val catalogueRefreshVersion = MutableStateFlow(0L)
+
+    fun refreshCatalogue() {
+        catalogueRefreshVersion.value = catalogueRefreshVersion.value + 1L
+    }
+
+    private val instantSearchCacheLock = Any()
+    private val instantSearchCache = object : LinkedHashMap<String, SearchResult>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SearchResult>?): Boolean = size > 32
+    }
+
+    fun pagedSongs(sort: String = "title", order: String = "asc"): Flow<PagingData<Song>> =
+        Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false,
+                maxSize = 100
+            ),
+            pagingSourceFactory = { CataloguePagingSource(apiService, sort, order) }
+        ).flow
+
+    fun pagedSearchSongs(query: String): Flow<PagingData<Song>> =
+        Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = { SearchCataloguePagingSource(apiService, query) }
+        ).flow
+
+    fun pagedAlbums(): Flow<PagingData<Album>> =
+        Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = { AlbumCataloguePagingSource(apiService) }
+        ).flow
+
+    fun pagedArtists(): Flow<PagingData<Artist>> =
+        Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = { ArtistCataloguePagingSource(apiService) }
+        ).flow
+
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun networkConnectivityFlow(): Flow<Boolean> = callbackFlow {
@@ -222,12 +272,38 @@ class MusicRepository(
         musicDao.getAllSongsList().map { it.toSong() }
     }
 
-    /** Search the repository's injected Room database for Android Auto library search. */
+    /** Search the authoritative server catalogue for Android Auto; Room is an offline fallback only. */
     suspend fun searchSongs(query: String): List<Song> = withContext(Dispatchers.IO) {
-        musicDao.searchSongs(query).map { it.toSong() }
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return@withContext emptyList()
+        try {
+            val remote = apiService.getSongs(query = cleanQuery, limit = 50).items
+                .filterNot { it.isInstrumentalTrack }
+            if (remote.isNotEmpty()) musicDao.upsertSongs(remote.map { it.toEntity() })
+            remote
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Android Auto remote search failed; using bounded local cache", error)
+            musicDao.searchSongs(cleanQuery).map { it.toSong() }.take(50)
+        }
     }
 
-    val recentlyAddedSongs: Flow<List<Song>> = musicDao.getRecentlyAddedSongs().map { list -> list.map { it.toSong() }.filter { !it.isInstrumentalTrack } }
+    val recentlyAddedSongs: Flow<List<Song>> = catalogueRefreshVersion.flatMapLatest {
+        flow {
+            try {
+                val remote = apiService.getSongs(sort = "recent", order = "desc", limit = 20).items
+                    .filterNot { it.isInstrumentalTrack }
+                if (remote.isNotEmpty()) musicDao.upsertSongs(remote.map { it.toEntity() })
+                emit(remote)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("MusicRepository", "Remote recently-added feed failed; using local cache", error)
+                emit(musicDao.getRecentlyAddedSongs().firstOrNull().orEmpty().map { it.toSong() }.filterNot { it.isInstrumentalTrack })
+            }
+        }
+    }
 
     val favoriteSongs: Flow<List<Song>> = musicDao.getFavoriteSongs().map { list -> list.map { it.toSong() }.filter { !it.isInstrumentalTrack } }
 
@@ -259,6 +335,18 @@ class MusicRepository(
 
     val allPlaylists: Flow<List<Playlist>> = musicDao.getAllPlaylists().map { list -> list.map { it.toPlaylist() } }
 
+    /** Resolve a newly indexed download directly from the authoritative server catalogue. */
+    suspend fun findRemoteSongForExternalTrack(track: ExternalTrack, excludedIds: Set<String> = emptySet()): Song? = withContext(Dispatchers.IO) {
+        val titleQuery = track.title.trim().take(100)
+        if (titleQuery.length < 2) return@withContext null
+        val page = apiService.getSongs(query = titleQuery, limit = 100)
+        val match = page.items.firstOrNull { song ->
+            song.id !in excludedIds && isSameExternalTrack(song, track)
+        } ?: return@withContext null
+        musicDao.upsertSongs(listOf(match.toEntity()))
+        match
+    }
+
     suspend fun getSongById(id: String): Song? = withContext(Dispatchers.IO) {
         val trimmedId = id.trim()
         val localSongEntity = musicDao.getSongById(trimmedId)
@@ -275,6 +363,38 @@ class MusicRepository(
         } catch (e: Exception) {
             Log.w("MusicRepository", "Remote song lookup failed for $id; returning null", e)
             null
+        }
+    }
+
+    /** Album detail uses an ID-scoped server query; it never depends on a locally synced catalogue. */
+    fun getSongsByAlbumId(albumId: String): Flow<List<Song>> = flow {
+        val numericId = albumId.toLongOrNull() ?: return@flow
+        try {
+            val songs = apiService.getAlbumSongs(albumId = numericId, limit = 500).items
+                .filterNot { it.isInstrumentalTrack }
+            if (songs.isNotEmpty()) musicDao.upsertSongs(songs.map { it.toEntity() })
+            emit(songs)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote album tracks failed for $albumId", error)
+            emit(emptyList())
+        }
+    }
+
+    /** Artist detail is scoped on the backend and independent of local catalogue contents. */
+    fun getSongsByArtistId(artistId: String): Flow<List<Song>> = flow {
+        val numericId = artistId.toLongOrNull() ?: return@flow
+        try {
+            val songs = apiService.getArtistSongs(artistId = numericId, limit = 500).items
+                .filterNot { it.isInstrumentalTrack }
+            if (songs.isNotEmpty()) musicDao.upsertSongs(songs.map { it.toEntity() })
+            emit(songs)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote artist tracks failed for $artistId", error)
+            emit(emptyList())
         }
     }
 
@@ -320,21 +440,41 @@ class MusicRepository(
             return@withContext "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
         }
 
-        val allSongsList = rawAllSongs.firstOrNull() ?: emptyList()
+        // Room is deliberately a bounded cache, not a mirror of the full catalogue.
+        // Resolve an explicitly linked instrumental by ID from Yimzo before trying
+        // title/artist matching; otherwise separate instrumental rows disappear
+        // from discovery after a fresh install or cache eviction.
         if (!song.instrumentalSongId.isNullOrBlank()) {
-            val instSong = allSongsList.find { it.id == song.instrumentalSongId }
-            if (instSong != null) return@withContext instSong.audioUrl
+            try {
+                val linked = apiService.getSongById(song.instrumentalSongId).song
+                if (linked.isInstrumentalTrack) return@withContext linked.audioUrl
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("MusicRepository", "Linked instrumental lookup failed for song ${song.id}", error)
+            }
         }
 
-        val matchingInst = findMatchingInstrumental(song, allSongsList)
-        if (matchingInst != null) {
-            return@withContext matchingInst.audioUrl
+        val cachedSongs = rawAllSongs.firstOrNull() ?: emptyList()
+        val cachedMatch = findMatchingInstrumental(song, cachedSongs)
+        if (cachedMatch != null) return@withContext cachedMatch.audioUrl
+
+        // Search the authoritative server catalogue for a separately indexed
+        // instrumental. This is a bounded, title-scoped request; it does not
+        // restore full-library sync or download the catalogue into Room.
+        try {
+            val remoteCandidates = apiService.getSongs(query = song.title, limit = 100).items
+                .filter { it.id != song.id && it.isInstrumentalTrack }
+            val remoteMatch = findMatchingInstrumental(song, remoteCandidates)
+            if (remoteMatch != null) return@withContext remoteMatch.audioUrl
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote instrumental discovery failed for song ${song.id}", error)
         }
 
-        // Ask Yimzo for the exact variant even when the cached catalogue flag is
-        // stale or a separate instrumental row was not indexed locally. The API
-        // returns INSTRUMENTAL_AUDIO_MISSING (404) if no instrumental exists;
-        // never silently fall back to the vocal/original stream.
+        // Last resort: ask Yimzo for an attached instrumental variant. Never
+        // silently substitute the vocal/original stream.
         "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
     }
 
@@ -609,11 +749,43 @@ class MusicRepository(
         val remoteSearch: Flow<SearchResult?> = flow {
             emit(
                 try {
-                    null
+                    if (cleanQuery.length < 2) null else {
+                        val cacheKey = cleanQuery.lowercase()
+                        synchronized(instantSearchCacheLock) { instantSearchCache[cacheKey] } ?: run {
+                            val suggestions = apiService.searchInstant(cleanQuery, limit = 8).items
+                            val result = SearchResult(
+                                songs = suggestions.filter { it.type == "song" }.map { suggestion ->
+                                    Song(
+                                        id = suggestion.id,
+                                        title = suggestion.title,
+                                        artist = suggestion.subtitle,
+                                        explicitArtworkUrl = suggestion.artworkUrl
+                                    )
+                                },
+                                artists = suggestions.filter { it.type == "artist" }.map { suggestion ->
+                                    Artist(
+                                        id = suggestion.id,
+                                        name = suggestion.title,
+                                        explicitArtworkUrl = suggestion.artworkUrl
+                                    )
+                                },
+                                albums = suggestions.filter { it.type == "album" }.map { suggestion ->
+                                    Album(
+                                        id = suggestion.id,
+                                        title = suggestion.title,
+                                        artist = suggestion.subtitle,
+                                        explicitArtworkUrl = suggestion.artworkUrl
+                                    )
+                                }
+                            )
+                            synchronized(instantSearchCacheLock) { instantSearchCache[cacheKey] = result }
+                            result
+                        }
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w("MusicRepository", "Remote song search failed; using local cache", error)
+                    Log.w("MusicRepository", "Remote instant search failed; using local cache", error)
                     null
                 }
             )
@@ -950,65 +1122,30 @@ class MusicRepository(
      * A partial or inconsistent sequence is never treated as a complete sync,
      * so an interrupted page fetch cannot cause cached songs to be deleted.
      */
-    private suspend fun fetchAllRemoteSongs(): Pair<List<Song>?, Boolean> {
+    /** Fetch only the signed-in user's favourites; this is a bounded subset, not a full catalogue sync. */
+    private suspend fun fetchFavoriteSongs(): List<Song>? {
         val collected = mutableListOf<Song>()
-        var offset = 0
+        var cursor: String? = null
         var expectedTotal: Int? = null
-        val pageSize = 500
-
         try {
             do {
-                val page = apiService.getSongs(limit = pageSize, offset = offset)
-                if (expectedTotal == null) {
-                    expectedTotal = page.total
-                } else if (page.total != expectedTotal) {
-                    Log.w("MusicRepository", "Song catalogue total changed during pagination; preserving cached library.")
-                    return Pair(null, false)
-                }
-
-                if (page.items.isEmpty() && offset < (expectedTotal ?: 0)) {
-                    Log.w("MusicRepository", "Song catalogue returned an incomplete page at offset=$offset; preserving cached library.")
-                    return Pair(null, false)
-                }
-
+                val page = apiService.getSongs(limit = 500, cursor = cursor, favoritesOnly = true)
+                if (expectedTotal == null) expectedTotal = page.total
+                if (page.total != expectedTotal) return null
                 collected.addAll(page.items)
-                offset += page.items.size
-
-                if (page.items.size < pageSize && offset < (expectedTotal ?: 0)) {
-                    Log.w("MusicRepository", "Song catalogue page ended before the reported total; preserving cached library.")
-                    return Pair(null, false)
-                }
-            } while (offset < (expectedTotal ?: 0))
+                cursor = page.nextCursor
+                if (page.items.isEmpty() && cursor != null) return null
+            } while (cursor != null)
+            if (collected.distinctBy { it.id.trim() }.size != (expectedTotal ?: 0)) return null
+            return collected.distinctBy { it.id.trim() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (e: Exception) {
-            if (e is retrofit2.HttpException && e.code() == 401) {
-                Log.w("MusicRepository", "Unauthorized song catalogue request (HTTP 401); preserving cached library.")
-            } else {
-                Log.e("MusicRepository", "Failed to fetch complete song catalogue: ${e.message}", e)
-            }
-            return Pair(null, false)
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Failed to fetch favourite tracks; retaining cached favourites", error)
+            return null
         }
-
-        val total = expectedTotal ?: 0
-        val uniqueSongs = collected
-            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
-            .distinctBy { it.id.trim() }
-
-        if (total == 0 || uniqueSongs.size != total) {
-            Log.w(
-                "MusicRepository",
-                "Song catalogue sync incomplete: reported=$total received=${collected.size} unique=${uniqueSongs.size}; preserving cached library."
-            )
-            return Pair(if (total == 0) emptyList() else null, false)
-        }
-
-        Log.i(
-            "MusicRepository",
-            "Fetched complete song catalogue: reported=$total received=${collected.size} unique=${uniqueSongs.size}"
-        )
-        return Pair(uniqueSongs, true)
     }
+
     suspend fun syncWithBackend(): Result<Unit> = withContext(Dispatchers.IO) {
         // Remember-Me-off sessions live only in AuthRepository's in-memory state.
         // Resolve the active token through the same provider used by OkHttp.
@@ -1021,37 +1158,15 @@ class MusicRepository(
         try {
             // Concurrent execution of independent network requests using structured concurrency
             val (remoteSongs, isCompleteSync, remoteFavorites, remoteAlbums, remoteArtists, remotePlaylists) = coroutineScope {
-                val songsDeferred = async { fetchAllRemoteSongs() }
-                val favoritesDeferred = async {
-                    try {
-                        apiService.getFavorites()
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        Log.w("MusicRepository", "Failed to fetch remote favorites; retaining local cache", e)
-                        null
-                    }
-                }
-                val albumsDeferred = async {
-                    try {
-                        apiService.getAlbums().albums
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        Log.w("MusicRepository", "Failed to fetch remote albums; retaining local cache", e)
-                        null
-                    }
-                }
-                val artistsDeferred = async {
-                    try {
-                        apiService.getArtists().artists
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        Log.w("MusicRepository", "Failed to fetch remote artists; retaining local cache", e)
-                        null
-                    }
-                }
+                // Do not download the complete song catalogue into Room. Browsing and search
+                // are served by pagedSongs() and searchInstant(); Room remains a small cache.
+                // The main catalogue is intentionally not synced into Room.
+                val songsResult = Pair<List<Song>?, Boolean>(null, false)
+                val favoritesDeferred = async { fetchFavoriteSongs() }
+                // Album and artist metadata is browsed through Paging 3 directly
+                // from Yimzo. Never download either complete catalogue into Room.
+                val albumsDeferred = async<List<Album>?> { null }
+                val artistsDeferred = async<List<Artist>?> { null }
                 val playlistsDeferred = async {
                     try {
                         apiService.getPlaylists().playlists
@@ -1063,15 +1178,10 @@ class MusicRepository(
                     }
                 }
 
-                val songsResult = songsDeferred.await()
                 SyncBatch(
                     remoteSongs = songsResult.first,
                     isCompleteSync = songsResult.second,
-                    remoteFavorites = favoritesDeferred.await()?.let { favoriteResponse ->
-                        val catalogue = songsResult.first ?: return@let null
-                        if (!songsResult.second) return@let null
-                        catalogue.filter { song -> song.id.toLongOrNull() in favoriteResponse.songIds }
-                    },
+                    remoteFavorites = favoritesDeferred.await(),
                     remoteAlbums = albumsDeferred.await(),
                     remoteArtists = artistsDeferred.await(),
                     remotePlaylists = playlistsDeferred.await()
@@ -1103,8 +1213,9 @@ class MusicRepository(
             // A successful empty response means there are no favorites. A null
             // response means the endpoint failed, so retain the current local state.
             if (remoteFavorites != null) {
-                val favIds = remoteFavorites.map { it.id.trim() }.filter { it.isNotBlank() }
-                musicDao.replaceFavorites(favIds)
+                val cleanFavorites = remoteFavorites.filter { it.id.isNotBlank() }.distinctBy { it.id.trim() }
+                if (cleanFavorites.isNotEmpty()) musicDao.upsertSongs(cleanFavorites.map { it.toEntity() })
+                musicDao.replaceFavorites(cleanFavorites.map { it.id.trim() })
             }
 
             // 3. Process and persist albums
@@ -1176,10 +1287,8 @@ class MusicRepository(
             }
 
             val failedEndpoints = buildList {
-                if (remoteSongs == null || !isCompleteSync) add("song catalogue")
+                // The main song catalogue is deliberately server-paged and is not a sync endpoint.
                 if (remoteFavorites == null) add("favorites")
-                if (remoteAlbums == null) add("albums")
-                if (remoteArtists == null) add("artists")
                 if (remotePlaylists == null) add("playlists")
                 if (playlistDetailFailures > 0) add("playlist tracks")
             }

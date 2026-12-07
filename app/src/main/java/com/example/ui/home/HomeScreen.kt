@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -30,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -79,11 +82,12 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     userProfile: UserProfile?,
     allSongs: List<Song>,
+    pagedSongs: LazyPagingItems<Song>,
     recentlyPlayed: List<Song>,
     recentlyAdded: List<Song>,
     favoriteSongs: List<Song>,
-    albums: List<Album>,
-    artists: List<Artist>,
+    pagedAlbums: LazyPagingItems<Album>,
+    pagedArtists: LazyPagingItems<Artist>,
     playlists: List<Playlist>,
     currentSong: Song?,
     isPlaying: Boolean,
@@ -315,14 +319,15 @@ fun HomeScreen(
         }
 
         // 6. Featured Albums
-        if (albums.isNotEmpty()) {
+        if (pagedAlbums.itemCount > 0 || pagedAlbums.loadState.refresh is LoadState.Loading) {
             item {
                 SectionHeader(title = "Albums")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(albums) { album ->
+                    items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "home-album-$index" }) { index ->
+                        val album = pagedAlbums[index] ?: return@items
                         MediaCard(
                             title = album.title,
                             subtitle = "${album.artist} • ${album.year ?: ""}",
@@ -337,14 +342,15 @@ fun HomeScreen(
         }
 
         // 7. Artists Section
-        if (artists.isNotEmpty()) {
+        if (pagedArtists.itemCount > 0 || pagedArtists.loadState.refresh is LoadState.Loading) {
             item {
                 SectionHeader(title = "Artists")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(artists) { artist ->
+                    items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "home-artist-$index" }) { index ->
+                        val artist = pagedArtists[index] ?: return@items
                         ArtistAvatarItem(
                             artist = artist,
                             onClick = { onArtistClick(artist) }
@@ -441,23 +447,46 @@ fun HomeScreen(
             }
         }
 
-        // 10. All Songs Feed
-        if (allSongs.isNotEmpty()) {
+        // 10. Server-paged song catalogue. Paging requests the next cursor as the
+        // user approaches the end; only a bounded window is held by Paging 3.
+        if (pagedSongs.itemCount > 0 || pagedSongs.loadState.refresh is LoadState.Loading || pagedSongs.loadState.refresh is LoadState.Error) {
             item {
                 SectionHeader(title = "Songs")
             }
-            items(allSongs.take(8)) { song ->
+            items(
+                count = pagedSongs.itemCount,
+                key = { index -> pagedSongs.peek(index)?.id ?: "catalogue-$index" }
+            ) { index ->
+                val song = pagedSongs[index] ?: return@items
+                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items.filterNotNull() }
                 SongItemRow(
                     song = song,
                     isPlaying = isPlaying,
                     isCurrentSong = currentSong?.id == song.id,
-                    onSongClick = { onSongClick(song, allSongs) },
+                    onSongClick = { onSongClick(song, playbackList) },
                     onToggleFavorite = { onToggleFavorite(song.id) },
-                    onPlay = { onSongClick(song, allSongs) },
+                    onPlay = { onSongClick(song, playbackList) },
                     onAddToNowPlaying = { onAddToNowPlaying(song) },
                     onAddToPlaylist = { onAddToPlaylist(song) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
+            }
+            if (pagedSongs.loadState.append is LoadState.Loading) {
+                item { androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.padding(20.dp)) }
+            }
+            if (pagedSongs.loadState.refresh is LoadState.Error) {
+                item {
+                    TextButton(onClick = { pagedSongs.retry() }) {
+                        Text("Couldn't load songs. Tap to retry.", color = TextSecondaryDark)
+                    }
+                }
+            }
+            if (pagedSongs.loadState.append is LoadState.Error) {
+                item {
+                    TextButton(onClick = { pagedSongs.retry() }) {
+                        Text("Couldn't load more songs. Tap to retry.", color = TextSecondaryDark)
+                    }
+                }
             }
         }
     }

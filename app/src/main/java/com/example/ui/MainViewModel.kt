@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.BuildConfig
 import androidx.lifecycle.ViewModel
+import androidx.paging.cachedIn
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.datastore.PreferencesManager
@@ -97,6 +98,29 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsDisplayConfig())
 
     // Music Catalog Flows
+    private val catalogueSortState = MutableStateFlow("title")
+    private val catalogueOrderState = MutableStateFlow("asc")
+    private val catalogueRefreshVersion = MutableStateFlow(0L)
+    val catalogueSort: StateFlow<String> = catalogueSortState.asStateFlow()
+    val catalogueOrder: StateFlow<String> = catalogueOrderState.asStateFlow()
+    val pagedSongs = combine(catalogueSortState, catalogueOrderState, catalogueRefreshVersion) { sort, order, _ -> sort to order }
+        .flatMapLatest { (sort, order) -> musicRepository.pagedSongs(sort, order) }
+        .cachedIn(viewModelScope)
+    val pagedAlbums = musicRepository.pagedAlbums().cachedIn(viewModelScope)
+    val pagedArtists = musicRepository.pagedArtists().cachedIn(viewModelScope)
+
+    fun refreshCatalogue() {
+        catalogueRefreshVersion.value = catalogueRefreshVersion.value + 1L
+        musicRepository.refreshCatalogue()
+    }
+
+    fun setCatalogueSort(sort: String, order: String = catalogueOrderState.value) {
+        if (sort !in setOf("title", "artist", "album", "recent", "duration")) return
+        if (order !in setOf("asc", "desc")) return
+        catalogueSortState.value = sort
+        catalogueOrderState.value = order
+    }
+
     val allSongs: StateFlow<List<Song>> = musicRepository.allSongs
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -158,17 +182,35 @@ class MainViewModel(
 
     // Search
     val searchQuery = MutableStateFlow("")
-    val searchResult: StateFlow<SearchResult> = searchQuery
+    private val typedSearchResult = searchQuery
         .debounce(200)
         .distinctUntilChanged()
         .flatMapLatest { q ->
-            if (q.isBlank()) {
-                flowOf(SearchResult())
-            } else {
-                musicRepository.searchFlow(q)
-            }
+            if (q.isBlank()) flowOf(SearchResult()) else musicRepository.searchFlow(q)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, SearchResult())
+    private val submittedSearchQuery = MutableStateFlow("")
+    val fullSearchQuery: StateFlow<String> = submittedSearchQuery.asStateFlow()
+    val pagedSearchSongs = submittedSearchQuery
+        .flatMapLatest { query ->
+            if (query.isBlank()) flowOf(androidx.paging.PagingData.empty())
+            else musicRepository.pagedSearchSongs(query)
+        }
+        .cachedIn(viewModelScope)
+    private val submittedSearchResult = MutableStateFlow<Pair<String, SearchResult>?>(null)
+    val searchResult: StateFlow<SearchResult> = combine(
+        typedSearchResult,
+        submittedSearchResult,
+        searchQuery
+    ) { typed, submitted, query ->
+        if (submitted?.first == query.trim()) submitted.second else typed
+    }.stateIn(viewModelScope, SharingStarted.Lazily, SearchResult())
+
+    fun submitFullSearch(query: String) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return
+        submittedSearchQuery.value = cleanQuery
+    }
 
     // Downloader State
     private val downloadingTrackKeys = mutableSetOf<String>()
@@ -339,17 +381,13 @@ class MainViewModel(
 
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val existing = try {
-                musicRepository.getAllSongsSnapshot().firstOrNull {
-                    MusicRepository.isSameExternalTrack(it, track)
-                }
+                musicRepository.findRemoteSongForExternalTrack(track)
+                    ?: allSongs.value.firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                val message = "Failed to check the local library: ${e.message ?: "Unknown error"}"
-                _downloadStatusMap.value = _downloadStatusMap.value + (key to message)
-                _uiMessage.value = message
-                onComplete?.invoke(null)
-                return@launch
+                android.util.Log.w("MainViewModel", "Remote duplicate check failed; checking the bounded local cache", e)
+                allSongs.value.firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
             }
 
             if (existing != null) {
@@ -368,7 +406,6 @@ class MainViewModel(
             }
 
             try {
-                val preExistingIds = musicRepository.getAllSongsSnapshot().map { it.id }.toSet()
                 _downloadStatusMap.value = _downloadStatusMap.value + (key to "Resolving library...")
 
                 // Yimzo selects the default registered library when libraryId is omitted.
@@ -479,7 +516,7 @@ class MainViewModel(
                 }
 
                 if (isDownloadSuccessful) {
-                    syncAndIndexTrack(track, preExistingIds, onComplete)
+                    syncAndIndexTrack(track, onComplete)
                 } else {
                     val message = failureReason ?: "Failed: Download did not complete"
                     downloadNotificationManager.showDownloadNotification(key.hashCode(), track.title, 0, isFailed = true)
@@ -548,9 +585,7 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 val existingId = getCompletedSongId(track)
-                    ?: musicRepository.getAllSongsSnapshot()
-                        .firstOrNull { MusicRepository.isSameExternalTrack(it, track) }
-                        ?.id
+                    ?: musicRepository.findRemoteSongForExternalTrack(track)?.id
                 if (existingId != null) {
                     completedTrackSongIdMap[key] = existingId
                     _completedTrackSongIds.value = _completedTrackSongIds.value + (key to existingId)
@@ -579,7 +614,6 @@ class MainViewModel(
 
     private suspend fun syncAndIndexTrack(
         track: com.example.data.models.ExternalTrack,
-        preExistingIds: Set<String>,
         onComplete: ((String?) -> Unit)?
     ) {
         val key = MusicRepository.externalTrackIdentity(track)
@@ -589,26 +623,14 @@ class MainViewModel(
         var lastSyncError: Throwable? = null
         for (syncAttempt in 1..8) {
             kotlinx.coroutines.delay(downloaderIndexingDelayMs)
-            try {
-                val result = musicRepository.syncWithBackend()
-                if (result.isFailure) lastSyncError = result.exceptionOrNull()
+            val newSong = try {
+                musicRepository.findRemoteSongForExternalTrack(track)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 lastSyncError = e
-                android.util.Log.w("MainViewModel", "Library sync attempt $syncAttempt failed while indexing ${track.title}", e)
-            }
-
-            val currentSongs = try {
-                musicRepository.getAllSongsSnapshot()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                lastSyncError = e
-                emptyList()
-            }
-            val newSong = currentSongs.firstOrNull { song ->
-                song.id !in preExistingIds && MusicRepository.isSameExternalTrack(song, track)
+                android.util.Log.w("MainViewModel", "Remote catalogue lookup attempt $syncAttempt failed while indexing ${track.title}", e)
+                null
             }
 
             if (newSong != null) {
@@ -618,6 +640,7 @@ class MainViewModel(
         }
 
         if (newlyIndexedId != null) {
+            refreshCatalogue()
             completedTrackSongIdMap[key] = newlyIndexedId
             _completedTrackSongIds.value = _completedTrackSongIds.value + (key to newlyIndexedId)
             _downloadStatusMap.value = _downloadStatusMap.value + (key to "Completed")
@@ -642,7 +665,7 @@ class MainViewModel(
         }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                syncAndIndexTrack(track, preExistingIds = emptySet(), onComplete = onComplete)
+                syncAndIndexTrack(track, onComplete)
             } finally {
                 synchronized(downloadingTrackKeys) {
                     downloadingTrackKeys.remove(key)
@@ -978,6 +1001,8 @@ class MainViewModel(
     }
 
     fun getSongsForAlbum(albumTitle: String) = musicRepository.getSongsByAlbum(albumTitle)
+    fun getSongsForAlbumId(albumId: String) = musicRepository.getSongsByAlbumId(albumId)
+    fun getSongsForArtistId(artistId: String) = musicRepository.getSongsByArtistId(artistId)
 
     fun getSongsForArtist(artistName: String) = musicRepository.getSongsByArtist(artistName)
 
@@ -1143,9 +1168,10 @@ class MainViewModel(
             _isSyncing.value = true
             try {
                 val result = musicRepository.syncWithBackend()
+                if (result.isSuccess) refreshCatalogue()
                 if (showResult) {
                     _uiMessage.value = if (result.isSuccess) {
-                        "Library synced successfully"
+                        "Library refreshed; tracks load on demand"
                     } else {
                         "Library sync failed: ${result.exceptionOrNull()?.message ?: "Unknown error"}"
                     }

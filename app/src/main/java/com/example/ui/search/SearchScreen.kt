@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -41,6 +43,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -92,6 +97,8 @@ fun SearchScreen(
     searchQuery: String,
     onQueryChange: (String) -> Unit,
     searchResult: SearchResult,
+    fullSearchQuery: String = "",
+    pagedSearchSongs: LazyPagingItems<Song>,
     currentSong: Song?,
     isPlaying: Boolean,
     onSongClick: (Song, List<Song>) -> Unit,
@@ -108,10 +115,13 @@ fun SearchScreen(
     onAddExternalSongToPlaylist: (ExternalTrack) -> Unit = {},
     downloadProgressMap: Map<String, Int> = emptyMap(),
     downloadStatusMap: Map<String, String> = emptyMap(),
+    onSearchSubmit: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Songs, 2 = Artists, 3 = Albums, 4 = Playlists
     val filters = listOf("All", "Songs", "Artists", "Albums", "Playlists")
+    val fullSearchActive = fullSearchQuery.isNotBlank() && fullSearchQuery == searchQuery.trim()
+    val displayedSongs = if (fullSearchActive) pagedSearchSongs.itemSnapshotList.items else searchResult.songs
     val context = LocalContext.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -217,6 +227,8 @@ fun SearchScreen(
                     },
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit(searchQuery) }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = SurfaceElevatedDark,
                         unfocusedContainerColor = SurfaceElevatedDark,
@@ -328,7 +340,9 @@ fun SearchScreen(
             val showAlbums = selectedFilter == 0 || selectedFilter == 3
             val showPlaylists = selectedFilter == 0 || selectedFilter == 4
 
-            val hasResults = searchResult.songs.isNotEmpty() ||
+            val searchPageLoading = fullSearchActive && pagedSearchSongs.loadState.refresh is LoadState.Loading
+            val searchPageFailed = fullSearchActive && pagedSearchSongs.loadState.refresh is LoadState.Error
+            val hasResults = displayedSongs.isNotEmpty() || searchPageLoading || searchPageFailed ||
                     searchResult.artists.isNotEmpty() ||
                     searchResult.albums.isNotEmpty() ||
                     searchResult.playlists.isNotEmpty() ||
@@ -363,8 +377,8 @@ fun SearchScreen(
                 }
             } else {
                 // Top result (if available)
-                if (selectedFilter == 0 && searchResult.songs.isNotEmpty()) {
-                    val topSong = searchResult.songs.first()
+                if (selectedFilter == 0 && displayedSongs.isNotEmpty()) {
+                    val topSong = displayedSongs.first()
                     item {
                         SectionHeader(title = "Top Result")
                         YimlyCard(
@@ -372,7 +386,7 @@ fun SearchScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                                 .testTag("top_search_result"),
-                            onClick = { onSongClick(topSong, searchResult.songs) }
+                            onClick = { onSongClick(topSong, displayedSongs) }
                         ) {
                             Row(
                                 modifier = Modifier
@@ -418,22 +432,76 @@ fun SearchScreen(
                 }
 
                 // Matching Songs
-                if (showSongs && searchResult.songs.isNotEmpty()) {
+                if (showSongs && (displayedSongs.isNotEmpty() || searchPageLoading || searchPageFailed)) {
                     item {
-                        SectionHeader(title = "Songs (${searchResult.songs.size})")
-                    }
-                    items(searchResult.songs) { song ->
-                        SongItemRow(
-                            song = song,
-                            isPlaying = isPlaying,
-                            isCurrentSong = currentSong?.id == song.id,
-                            onSongClick = { onSongClick(song, searchResult.songs) },
-                            onToggleFavorite = { onToggleFavorite(song.id) },
-                            onPlay = { onSongClick(song, searchResult.songs) },
-                            onAddToNowPlaying = { onAddToNowPlaying(song) },
-                            onAddToPlaylist = { onAddToPlaylist(song) },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                        SectionHeader(
+                            title = if (fullSearchActive) "Songs" else "Songs (${searchResult.songs.size})"
                         )
+                    }
+                    if (fullSearchActive) {
+                        if (searchPageFailed && pagedSearchSongs.itemCount == 0) {
+                            item {
+                                Text(
+                                    text = "Search failed. Tap to retry.",
+                                    color = TextSecondaryDark,
+                                    modifier = Modifier.fillMaxWidth().clickable { pagedSearchSongs.retry() }.padding(16.dp)
+                                )
+                            }
+                        }
+                        items(count = pagedSearchSongs.itemCount, key = { index ->
+                            pagedSearchSongs.peek(index)?.id ?: "search-song-$index"
+                        }) { index ->
+                            val song = pagedSearchSongs[index]
+                            if (song != null) {
+                                SongItemRow(
+                                    song = song,
+                                    isPlaying = isPlaying,
+                                    isCurrentSong = currentSong?.id == song.id,
+                                    onSongClick = { onSongClick(song, displayedSongs) },
+                                    onToggleFavorite = { onToggleFavorite(song.id) },
+                                    onPlay = { onSongClick(song, displayedSongs) },
+                                    onAddToNowPlaying = { onAddToNowPlaying(song) },
+                                    onAddToPlaylist = { onAddToPlaylist(song) },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        when (pagedSearchSongs.loadState.append) {
+                            is LoadState.Loading -> item {
+                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = YimlyPink)
+                                }
+                            }
+                            is LoadState.Error -> item {
+                                Text(
+                                    text = "Couldn't load more songs. Tap to retry.",
+                                    color = TextSecondaryDark,
+                                    modifier = Modifier.fillMaxWidth().clickable { pagedSearchSongs.retry() }.padding(16.dp)
+                                )
+                            }
+                            else -> Unit
+                        }
+                        if (pagedSearchSongs.loadState.refresh is LoadState.Loading && pagedSearchSongs.itemCount == 0) {
+                            item {
+                                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = YimlyPink)
+                                }
+                            }
+                        }
+                    } else {
+                        items(searchResult.songs) { song ->
+                            SongItemRow(
+                                song = song,
+                                isPlaying = isPlaying,
+                                isCurrentSong = currentSong?.id == song.id,
+                                onSongClick = { onSongClick(song, searchResult.songs) },
+                                onToggleFavorite = { onToggleFavorite(song.id) },
+                                onPlay = { onSongClick(song, searchResult.songs) },
+                                onAddToNowPlaying = { onAddToNowPlaying(song) },
+                                onAddToPlaylist = { onAddToPlaylist(song) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 

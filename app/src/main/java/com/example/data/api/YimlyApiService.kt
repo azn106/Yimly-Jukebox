@@ -36,11 +36,22 @@ interface YimlyApiService {
     suspend fun logout(): Map<String, Any>
 
     // Songs
+    @GET("api/search/instant")
+    suspend fun searchInstant(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 8
+    ): com.example.data.models.InstantSearchResponse
+
     @GET("api/songs")
     suspend fun getSongs(
         @Query("query") query: String? = null,
-        @Query("limit") limit: Int? = 500,
-        @Query("offset") offset: Int? = 0
+        @Query("sort") sort: String = "title",
+        @Query("order") order: String = "asc",
+        @Query("limit") limit: Int = 20,
+        @Query("cursor") cursor: String? = null,
+        @Query("startsWith") startsWith: String? = null,
+        @Query("favoritesOnly") favoritesOnly: Boolean? = null,
+        @Query("offset") offset: Int? = null
     ): com.example.data.models.SongPageResponse
 
     @GET("api/songs/{id}")
@@ -51,7 +62,10 @@ interface YimlyApiService {
 
     // Albums
     @GET("api/albums")
-    suspend fun getAlbums(): com.example.data.models.AlbumListResponse
+    suspend fun getAlbums(
+        @Query("limit") limit: Int? = null,
+        @Query("cursor") cursor: String? = null
+    ): com.example.data.models.AlbumListResponse
 
     @GET("api/songs")
     suspend fun getAlbumSongs(
@@ -61,7 +75,10 @@ interface YimlyApiService {
 
     // Artists
     @GET("api/artists")
-    suspend fun getArtists(): com.example.data.models.ArtistListResponse
+    suspend fun getArtists(
+        @Query("limit") limit: Int? = null,
+        @Query("cursor") cursor: String? = null
+    ): com.example.data.models.ArtistListResponse
 
     @GET("api/songs")
     suspend fun getArtistSongs(
