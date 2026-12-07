@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.items
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -230,11 +232,42 @@ fun ArtistDetailScreen(
                         .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "No tracks found for this artist.",
-                        color = TextSecondaryDark,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    when (val refreshState = songs.loadState.refresh) {
+                        is LoadState.Loading -> CircularProgressIndicator(color = YimlyPink)
+                        is LoadState.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = refreshState.error.message ?: "Couldn't load tracks.",
+                                color = TextSecondaryDark,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Button(onClick = { songs.retry() }) { Text("Retry") }
+                        }
+                        else -> Text(
+                            text = "No tracks found for this artist.",
+                            color = TextSecondaryDark,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        }
+        if (songs.loadState.append is LoadState.Loading) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = YimlyPink)
+                }
+            }
+        }
+        if (songs.loadState.append is LoadState.Error) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Button(onClick = { songs.retry() }) { Text("Retry loading more") }
                 }
             }
         }
