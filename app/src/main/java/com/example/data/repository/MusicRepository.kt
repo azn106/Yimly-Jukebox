@@ -440,21 +440,41 @@ class MusicRepository(
             return@withContext "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
         }
 
-        val allSongsList = rawAllSongs.firstOrNull() ?: emptyList()
+        // Room is deliberately a bounded cache, not a mirror of the full catalogue.
+        // Resolve an explicitly linked instrumental by ID from Yimzo before trying
+        // title/artist matching; otherwise separate instrumental rows disappear
+        // from discovery after a fresh install or cache eviction.
         if (!song.instrumentalSongId.isNullOrBlank()) {
-            val instSong = allSongsList.find { it.id == song.instrumentalSongId }
-            if (instSong != null) return@withContext instSong.audioUrl
+            try {
+                val linked = apiService.getSongById(song.instrumentalSongId).song
+                if (linked.isInstrumentalTrack) return@withContext linked.audioUrl
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("MusicRepository", "Linked instrumental lookup failed for song ${song.id}", error)
+            }
         }
 
-        val matchingInst = findMatchingInstrumental(song, allSongsList)
-        if (matchingInst != null) {
-            return@withContext matchingInst.audioUrl
+        val cachedSongs = rawAllSongs.firstOrNull() ?: emptyList()
+        val cachedMatch = findMatchingInstrumental(song, cachedSongs)
+        if (cachedMatch != null) return@withContext cachedMatch.audioUrl
+
+        // Search the authoritative server catalogue for a separately indexed
+        // instrumental. This is a bounded, title-scoped request; it does not
+        // restore full-library sync or download the catalogue into Room.
+        try {
+            val remoteCandidates = apiService.getSongs(query = song.title, limit = 100).items
+                .filter { it.id != song.id && it.isInstrumentalTrack }
+            val remoteMatch = findMatchingInstrumental(song, remoteCandidates)
+            if (remoteMatch != null) return@withContext remoteMatch.audioUrl
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MusicRepository", "Remote instrumental discovery failed for song ${song.id}", error)
         }
 
-        // Ask Yimzo for the exact variant even when the cached catalogue flag is
-        // stale or a separate instrumental row was not indexed locally. The API
-        // returns INSTRUMENTAL_AUDIO_MISSING (404) if no instrumental exists;
-        // never silently fall back to the vocal/original stream.
+        // Last resort: ask Yimzo for an attached instrumental variant. Never
+        // silently substitute the vocal/original stream.
         "${ServerUrlConfig.activeServerUrl.trimEnd('/')}/api/songs/${song.id}/audio?variant=instrumental"
     }
 
