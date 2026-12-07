@@ -192,7 +192,6 @@ class MainViewModel(
     private val submittedSearchQuery = MutableStateFlow("")
     val fullSearchQuery: StateFlow<String> = submittedSearchQuery.asStateFlow()
     val pagedSearchSongs = submittedSearchQuery
-        .distinctUntilChanged()
         .flatMapLatest { query ->
             if (query.isBlank()) flowOf(androidx.paging.PagingData.empty())
             else musicRepository.pagedSearchSongs(query)
