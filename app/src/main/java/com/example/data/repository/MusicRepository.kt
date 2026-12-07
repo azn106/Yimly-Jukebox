@@ -282,13 +282,8 @@ class MusicRepository(
         }
     }
 
-    init {
-        if (preferencesManager != null) {
-            coroutineScope.launch(Dispatchers.IO) {
-                syncWithBackend()
-            }
-        }
-    }
+    // Startup sync is owned by MainViewModel's authenticated-state observer.
+    // Avoid a second concurrent sync from repository construction.
 
     val rawAllSongs: Flow<List<Song>> = musicDao.getAllSongs().map { list -> list.map { it.toSong() } }
 
@@ -1190,6 +1185,10 @@ class MusicRepository(
         }
     }
 
+    /**
+     * Refresh only the small startup subsets (favourites and playlist metadata).
+     * Playlist track lists are fetched when opened, and the song catalogue is paged on demand.
+     */
     suspend fun syncWithBackend(): Result<Unit> = withContext(Dispatchers.IO) {
         // Remember-Me-off sessions live only in AuthRepository's in-memory state.
         // Resolve the active token through the same provider used by OkHttp.
@@ -1293,7 +1292,6 @@ class MusicRepository(
             }
 
             // 5. Process and persist playlists (dependency on getPlaylists strictly preserved)
-            var playlistDetailFailures = 0
             if (remotePlaylists != null) {
                 val validIds = remotePlaylists.map { it.id.trim() }.filter { it.isNotBlank() }
                 musicDao.deleteStalePlaylists(validIds)
@@ -1309,24 +1307,10 @@ class MusicRepository(
                     if (pl.songs.isNotEmpty()) {
                         musicDao.safeSyncPlaylistSongs(pl.id.trim(), pl.songs.map { it.toEntity() })
                         markPlaylistSynced(pl.id.trim())
-                    } else {
-                        try {
-                            val plSongs = apiService.getPlaylistById(pl.id.trim()).songs
-                            musicDao.safeSyncPlaylistSongs(pl.id.trim(), plSongs.map { it.toEntity() })
-                            markPlaylistSynced(pl.id.trim())
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (e: Exception) {
-                            playlistDetailFailures++
-                            // Keep the existing cached playlist tracks when a refresh fails,
-                            // but make the failure visible for diagnosis.
-                            Log.w(
-                                "MusicRepository",
-                                "Failed to refresh songs for playlist ${pl.id.trim()}; keeping cached playlist data",
-                                e
-                            )
-                        }
                     }
+                    // Do not fetch every playlist's track list during cold-start sync.
+                    // The playlist detail screen refreshes its own tracks on demand;
+                    // existing cached playlist tracks remain available offline.
                 }
             }
 
@@ -1334,7 +1318,6 @@ class MusicRepository(
                 // The main song catalogue is deliberately server-paged and is not a sync endpoint.
                 if (remoteFavorites == null) add("favorites")
                 if (remotePlaylists == null) add("playlists")
-                if (playlistDetailFailures > 0) add("playlist tracks")
             }
             if (failedEndpoints.isNotEmpty()) {
                 Result.failure(
