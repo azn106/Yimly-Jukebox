@@ -73,6 +73,8 @@ internal fun selectLyricsContent(
     }
 }
 
+private const val MAX_COLLECTION_QUEUE_TRACKS = 10_000
+
 private data class SyncBatch(
     val remoteSongs: List<Song>?,
     val isCompleteSync: Boolean,
@@ -387,6 +389,45 @@ class MusicRepository(
         } catch (e: Exception) {
             Log.w("MusicRepository", "Remote song lookup failed for $id; returning null", e)
             null
+        }
+    }
+
+    private suspend fun loadAllCollectionSongs(
+        loadPage: suspend (String?) -> com.example.data.models.SongPageResponse
+    ): List<Song> = withContext(Dispatchers.IO) {
+        val collected = LinkedHashMap<String, Song>()
+        val seenCursors = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            val page = loadPage(cursor)
+            page.items.filterNot { it.isInstrumentalTrack }.forEach { song ->
+                collected.putIfAbsent(song.id, song)
+            }
+            if (collected.size > MAX_COLLECTION_QUEUE_TRACKS) {
+                throw IOException("This collection is too large to prepare as one playback queue")
+            }
+            val next = page.nextCursor
+            if (next == null) break
+            if (!seenCursors.add(next)) {
+                throw IOException("The catalogue returned a repeated cursor while preparing playback")
+            }
+            cursor = next
+        } while (true)
+        collected.values.toList()
+    }
+
+    /** Fetch every page only when the user starts a collection; browsing remains bounded. */
+    suspend fun getAllSongsByAlbumIdForPlayback(albumId: String): List<Song> {
+        val id = albumId.toLongOrNull() ?: return emptyList()
+        return loadAllCollectionSongs { cursor ->
+            apiService.getAlbumSongs(albumId = id, limit = 100, cursor = cursor)
+        }
+    }
+
+    suspend fun getAllSongsByArtistIdForPlayback(artistId: String): List<Song> {
+        val id = artistId.toLongOrNull() ?: return emptyList()
+        return loadAllCollectionSongs { cursor ->
+            apiService.getArtistSongs(artistId = id, limit = 100, cursor = cursor)
         }
     }
 
