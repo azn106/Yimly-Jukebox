@@ -145,7 +145,7 @@ fun AlbumDetailScreen(
                     val subtitleParts = listOfNotNull(
                         album.artist.takeIf { it.isNotBlank() },
                         album.year?.toString()?.takeIf { it.isNotBlank() },
-                        "${songs.itemCount} ${if (songs.size == 1) "track" else "tracks"}"
+                        "${songs.itemCount} ${if (songs.itemCount == 1) "track" else "tracks"}"
                     )
                     Text(
                         text = subtitleParts.joinToString(" • "),
