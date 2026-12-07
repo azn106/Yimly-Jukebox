@@ -119,6 +119,7 @@ fun SearchScreen(
     onSearchSubmit: (String) -> Unit = {},
     onSearchExternal: (String) -> Unit = {},
     externalSearchLoading: Boolean = false,
+    favoriteSongIds: Set<String>? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Songs, 2 = Artists, 3 = Albums, 4 = Playlists
@@ -476,8 +477,9 @@ fun SearchScreen(
                         }) { index ->
                             val song = pagedSearchSongs[index]
                             if (song != null) {
+                                val displaySong = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song
                                 SongItemRow(
-                                    song = song,
+                                    song = displaySong,
                                     isPlaying = isPlaying,
                                     isCurrentSong = currentSong?.id == song.id,
                                     onSongClick = { onSongClick(song, displayedSongs) },
@@ -513,8 +515,9 @@ fun SearchScreen(
                         }
                     } else {
                         items(searchResult.songs) { song ->
+                            val displaySong = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song
                             SongItemRow(
-                                song = song,
+                                song = displaySong,
                                 isPlaying = isPlaying,
                                 isCurrentSong = currentSong?.id == song.id,
                                 onSongClick = { onSongClick(song, searchResult.songs) },
@@ -594,7 +597,7 @@ fun SearchScreen(
                         SectionHeader(title = "Available for Download (${searchResult.externalSongs.size})")
                     }
                     items(searchResult.externalSongs) { externalTrack ->
-                        val trackKey = "${externalTrack.title}|${externalTrack.artist}".lowercase()
+                        val trackKey = com.example.data.repository.MusicRepository.externalTrackIdentity(externalTrack)
                         ExternalSongItemRow(
                             track = externalTrack,
                             status = downloadStatusMap[trackKey],

@@ -101,6 +101,7 @@ fun HomeScreen(
     onAddToQueue: (Song) -> Unit = {},
     onAddToNowPlaying: (Song) -> Unit = onAddToQueue,
     onAddToPlaylist: (Song) -> Unit = {},
+    favoriteSongIds: Set<String>? = null,
     modifier: Modifier = Modifier
 ) {
     val currentTimeMillis by produceState(initialValue = System.currentTimeMillis()) {
@@ -319,42 +320,116 @@ fun HomeScreen(
         }
 
         // 6. Featured Albums
-        if (pagedAlbums.itemCount > 0 || pagedAlbums.loadState.refresh is LoadState.Loading) {
+        if (pagedAlbums.itemCount > 0 || pagedAlbums.loadState.refresh is LoadState.Loading || pagedAlbums.loadState.refresh is LoadState.Error) {
             item {
                 SectionHeader(title = "Albums")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "home-album-$index" }) { index ->
-                        val album = pagedAlbums[index] ?: return@items
-                        MediaCard(
-                            title = album.title,
-                            subtitle = "${album.artist} • ${album.year ?: ""}",
-                            imageUrl = album.artworkUrl,
-                            onClick = { onAlbumClick(album) },
-                            onPlayClick = { onAlbumClick(album) },
-                            testTag = "album_card_${album.id}"
+                when {
+                    pagedAlbums.loadState.refresh is LoadState.Loading && pagedAlbums.itemCount == 0 -> {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("home_albums_loading")
                         )
+                    }
+                    pagedAlbums.loadState.refresh is LoadState.Error && pagedAlbums.itemCount == 0 -> {
+                        TextButton(
+                            onClick = { pagedAlbums.retry() },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .testTag("home_albums_retry_btn")
+                        ) {
+                            Text("Couldn't load albums. Tap to retry.", color = TextSecondaryDark)
+                        }
+                    }
+                    else -> {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "home-album-$index" }) { index ->
+                                val album = pagedAlbums[index] ?: return@items
+                                MediaCard(
+                                    title = album.title,
+                                    subtitle = "${album.artist} • ${album.year ?: ""}",
+                                    imageUrl = album.artworkUrl,
+                                    onClick = { onAlbumClick(album) },
+                                    onPlayClick = { onAlbumClick(album) },
+                                    testTag = "album_card_${album.id}"
+                                )
+                            }
+                            if (pagedAlbums.loadState.append is LoadState.Loading) {
+                                item {
+                                    Box(
+                                        modifier = Modifier.padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        androidx.compose.material3.CircularProgressIndicator()
+                                    }
+                                }
+                            } else if (pagedAlbums.loadState.append is LoadState.Error) {
+                                item {
+                                    TextButton(onClick = { pagedAlbums.retry() }) {
+                                        Text("Retry", color = TextSecondaryDark)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         // 7. Artists Section
-        if (pagedArtists.itemCount > 0 || pagedArtists.loadState.refresh is LoadState.Loading) {
+        if (pagedArtists.itemCount > 0 || pagedArtists.loadState.refresh is LoadState.Loading || pagedArtists.loadState.refresh is LoadState.Error) {
             item {
                 SectionHeader(title = "Artists")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "home-artist-$index" }) { index ->
-                        val artist = pagedArtists[index] ?: return@items
-                        ArtistAvatarItem(
-                            artist = artist,
-                            onClick = { onArtistClick(artist) }
+                when {
+                    pagedArtists.loadState.refresh is LoadState.Loading && pagedArtists.itemCount == 0 -> {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("home_artists_loading")
                         )
+                    }
+                    pagedArtists.loadState.refresh is LoadState.Error && pagedArtists.itemCount == 0 -> {
+                        TextButton(
+                            onClick = { pagedArtists.retry() },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .testTag("home_artists_retry_btn")
+                        ) {
+                            Text("Couldn't load artists. Tap to retry.", color = TextSecondaryDark)
+                        }
+                    }
+                    else -> {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "home-artist-$index" }) { index ->
+                                val artist = pagedArtists[index] ?: return@items
+                                ArtistAvatarItem(
+                                    artist = artist,
+                                    onClick = { onArtistClick(artist) }
+                                )
+                            }
+                            if (pagedArtists.loadState.append is LoadState.Loading) {
+                                item {
+                                    Box(
+                                        modifier = Modifier.padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        androidx.compose.material3.CircularProgressIndicator()
+                                    }
+                                }
+                            } else if (pagedArtists.loadState.append is LoadState.Error) {
+                                item {
+                                    TextButton(onClick = { pagedArtists.retry() }) {
+                                        Text("Retry", color = TextSecondaryDark)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -453,14 +528,28 @@ fun HomeScreen(
             item {
                 SectionHeader(title = "Songs")
             }
+            if (pagedSongs.loadState.refresh is LoadState.Loading && pagedSongs.itemCount == 0) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                            .testTag("home_songs_loading"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                    }
+                }
+            }
             items(
                 count = pagedSongs.itemCount,
                 key = { index -> pagedSongs.peek(index)?.id ?: "catalogue-$index" }
             ) { index ->
                 val song = pagedSongs[index] ?: return@items
-                val playbackList = allSongs.ifEmpty { pagedSongs.itemSnapshotList.items.filterNotNull() }
+                val playbackList = pagedSongs.itemSnapshotList.items.filterNotNull()
+                val displaySong = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song
                 SongItemRow(
-                    song = song,
+                    song = displaySong,
                     isPlaying = isPlaying,
                     isCurrentSong = currentSong?.id == song.id,
                     onSongClick = { onSongClick(song, playbackList) },

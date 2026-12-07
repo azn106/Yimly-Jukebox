@@ -59,10 +59,11 @@ class AuthInterceptor(
             requestBuilder.url(newUrl)
         }
 
-        // Attach Authorization and Cookie headers for verified backend requests if authenticated
+        // Attach Authorization Bearer header for verified backend requests if authenticated.
+        // Do not send Cookie: yimsta_token alongside Bearer because Yimzo enforces browser Origin
+        // CSRF checks on cookie-authenticated mutating requests.
         if (isBackendRequest && !token.isNullOrBlank()) {
             requestBuilder.header("Authorization", "Bearer $token")
-            requestBuilder.header("Cookie", "yimsta_token=$token")
         }
 
         val isAudioRequest = originalUrl.encodedPath.contains("/audio", ignoreCase = true)

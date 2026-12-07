@@ -11,6 +11,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
@@ -122,6 +123,7 @@ class AuthInterceptorAndStreamingTest {
         assertNotNull(capturedRequest)
         // External host must NOT receive Authorization header
         assertNull(capturedRequest?.header("Authorization"))
+        assertNull(capturedRequest?.header("Cookie"))
         // External host URL must NOT be rewritten
         assertEquals("s3.amazonaws.com", capturedRequest?.url?.host)
         assertEquals("https://s3.amazonaws.com/external-bucket/audio.mp3?X-Amz-Signature=xyz789", capturedRequest?.url.toString())
@@ -166,6 +168,7 @@ class AuthInterceptorAndStreamingTest {
 
         assertNotNull(capturedRequest)
         assertEquals("Bearer valid_user_jwt_456", capturedRequest?.header("Authorization"))
+        assertNull("Backend request must not send Cookie alongside Bearer", capturedRequest?.header("Cookie"))
         assertEquals("audio/*, */*", capturedRequest?.header("Accept"))
     }
 
@@ -315,8 +318,46 @@ class AuthInterceptorAndStreamingTest {
         assertEquals("custom-lan-host", capturedRequest?.url?.host)
         assertEquals(8080, capturedRequest?.url?.port)
         assertEquals("/api/songs", capturedRequest?.url?.encodedPath)
-        // Authorization header must be attached
+        // Authorization header must be attached without Cookie header
         assertEquals("Bearer dynamic_switch_user_token", capturedRequest?.header("Authorization"))
+        assertNull(capturedRequest?.header("Cookie"))
+    }
+
+    @Test
+    fun testMutatingBackendRequestOmitsCookieToAvoidCsrfRejection() {
+        AuthTokenHolder.token = "valid_bearer_session_jwt"
+        val interceptor = AuthInterceptor(
+            preferencesManager = preferencesManager,
+            tokenProvider = null,
+            scope = null
+        )
+
+        var capturedRequest: Request? = null
+        val client = OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .addInterceptor { chain ->
+                capturedRequest = chain.request()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(201)
+                    .message("Created")
+                    .body("{}".toResponseBody())
+                    .build()
+            }
+            .build()
+
+        val postReq = Request.Builder()
+            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/favorites/1275")
+            .post("".toRequestBody())
+            .build()
+
+        client.newCall(postReq).execute().close()
+
+        assertNotNull(capturedRequest)
+        assertEquals("POST", capturedRequest?.method)
+        assertEquals("Bearer valid_bearer_session_jwt", capturedRequest?.header("Authorization"))
+        assertNull("Mutating Yimzo requests must omit Cookie header to avoid 403 CSRF_ORIGIN_REJECTED", capturedRequest?.header("Cookie"))
     }
 
     @Test

@@ -55,6 +55,9 @@ class AuthRepository(
                 token = inMem.token
             )
         } else if (!token.isNullOrBlank() && !username.isNullOrBlank()) {
+            if (AuthTokenHolder.lastUpdatedEpochMs == 0L) {
+                AuthTokenHolder.updateFromPersistence(token, 1L)
+            }
             AuthState.Authenticated(
                 user = UserProfile(
                     id = "usr_active",

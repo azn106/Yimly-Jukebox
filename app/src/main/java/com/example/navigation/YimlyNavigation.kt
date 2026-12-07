@@ -33,17 +33,22 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -122,6 +127,7 @@ fun YimlyNavigation(
     val recentlyAdded by viewModel.recentlyAddedSongs.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayedSongs.collectAsState()
     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
+    val favoriteSongIds by viewModel.favoriteSongIds.collectAsState()
     val pagedAlbums = viewModel.pagedAlbums.collectAsLazyPagingItems()
     val pagedArtists = viewModel.pagedArtists.collectAsLazyPagingItems()
     val playlists by viewModel.allPlaylists.collectAsState()
@@ -181,10 +187,47 @@ fun YimlyNavigation(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentAuthState by rememberUpdatedState(authState)
+    var wasStopped by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    wasStopped = true
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (wasStopped) {
+                        wasStopped = false
+                        if (currentAuthState is AuthState.Authenticated) {
+                            viewModel.onAppResumed()
+                            pagedSongs.refresh()
+                            pagedAlbums.refresh()
+                            pagedArtists.refresh()
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     LaunchedEffect(authState) {
-        if (authState is AuthState.Unauthenticated && currentRoute != Screen.Login.route) {
-            navController.navigate(Screen.Login.route) {
-                popUpTo(0) { inclusive = true }
+        if (authState is AuthState.Unauthenticated) {
+            isPlayerExpanded = false
+            selectedAlbum = null
+            selectedArtist = null
+            songToAddToPlaylist = null
+            externalTrackToAddToPlaylist = null
+            if (currentRoute != Screen.Login.route) {
+                navController.navigate(Screen.Login.route) {
+                    popUpTo(0) { inclusive = true }
+                }
             }
         } else if (authState is AuthState.Authenticated && currentRoute == Screen.Login.route) {
             navController.navigate(Screen.Home.route) {
@@ -474,6 +517,7 @@ fun YimlyNavigation(
                             recentlyPlayed = recentlyPlayed,
                             recentlyAdded = recentlyAdded,
                             favoriteSongs = favoriteSongs,
+                            favoriteSongIds = favoriteSongIds,
                             pagedAlbums = pagedAlbums,
                             pagedArtists = pagedArtists,
                             playlists = playlists,
@@ -505,11 +549,12 @@ fun YimlyNavigation(
                             pagedArtists = pagedArtists,
                             playlists = playlists,
                             favoriteSongs = favoriteSongs,
+                            favoriteSongIds = favoriteSongIds,
                             currentSong = playbackInfo.currentSong,
                             isPlaying = playbackInfo.isPlaying,
                             onSongClick = { song, list -> viewModel.playSong(song, list) },
-                            onAlbumClick = { album -> navController.navigate(Screen.AlbumDetail.createRoute(album.id)) },
-                            onArtistClick = { artist -> navController.navigate(Screen.ArtistDetail.createRoute(artist.id)) },
+                            onAlbumClick = { album -> selectedAlbum = album; navController.navigate(Screen.AlbumDetail.createRoute(album.id)) },
+                            onArtistClick = { artist -> selectedArtist = artist; navController.navigate(Screen.ArtistDetail.createRoute(artist.id)) },
                             onPlaylistClick = { playlist -> navController.navigate(Screen.PlaylistDetail.createRoute(playlist.id)) },
                             onToggleFavorite = { songId -> viewModel.toggleFavorite(songId) },
                             onPlayNext = { song -> viewModel.playNext(song) },
@@ -519,7 +564,9 @@ fun YimlyNavigation(
                             isAdmin = isAdmin || userProfile?.isAdmin == true || userProfile?.role.equals("administrator", ignoreCase = true) || userProfile?.role.equals("admin", ignoreCase = true),
                             onDeleteSong = { songId -> viewModel.deleteSong(songId) },
                             onDeleteLrc = { songId -> viewModel.deleteLrc(songId) },
-                            onCreatePlaylist = { name, desc, isPublic -> viewModel.createPlaylist(name, desc, isPublic) }
+                            onCreatePlaylist = { name, desc, isPublic -> viewModel.createPlaylist(name, desc, isPublic) },
+                            onPlayAllClick = { viewModel.playAllSongs() },
+                            onShuffleAllClick = { viewModel.shuffleAllSongs() }
                         )
                     }
 
@@ -534,11 +581,12 @@ fun YimlyNavigation(
                             searchResult = searchResult,
                             fullSearchQuery = fullSearchQuery,
                             pagedSearchSongs = pagedSearchSongs,
+                            favoriteSongIds = favoriteSongIds,
                             currentSong = playbackInfo.currentSong,
                             isPlaying = playbackInfo.isPlaying,
                             onSongClick = { song, list -> viewModel.playSong(song, list) },
-                            onAlbumClick = { album -> navController.navigate(Screen.AlbumDetail.createRoute(album.id)) },
-                            onArtistClick = { artist -> navController.navigate(Screen.ArtistDetail.createRoute(artist.id)) },
+                            onAlbumClick = { album -> selectedAlbum = album; navController.navigate(Screen.AlbumDetail.createRoute(album.id)) },
+                            onArtistClick = { artist -> selectedArtist = artist; navController.navigate(Screen.ArtistDetail.createRoute(artist.id)) },
                             onPlaylistClick = { playlist -> navController.navigate(Screen.PlaylistDetail.createRoute(playlist.id)) },
                             onToggleFavorite = { songId -> viewModel.toggleFavorite(songId) },
                             onPlayNext = { song -> viewModel.playNext(song) },
@@ -594,6 +642,7 @@ fun YimlyNavigation(
                             AlbumDetailScreen(
                                 album = album,
                                 songs = albumSongs,
+                                favoriteSongIds = favoriteSongIds,
                                 currentSong = playbackInfo.currentSong,
                                 isPlaying = playbackInfo.isPlaying,
                                 onBack = { navController.popBackStack() },
@@ -620,6 +669,7 @@ fun YimlyNavigation(
                             ArtistDetailScreen(
                                 artist = artist,
                                 songs = artistSongs,
+                                favoriteSongIds = favoriteSongIds,
                                 currentSong = playbackInfo.currentSong,
                                 isPlaying = playbackInfo.isPlaying,
                                 onBack = { navController.popBackStack() },
@@ -652,6 +702,7 @@ fun YimlyNavigation(
                             PlaylistDetailScreen(
                                 playlist = playlist,
                                 songs = playlistSongs,
+                                favoriteSongIds = favoriteSongIds,
                                 currentSong = playbackInfo.currentSong,
                                 isPlaying = playbackInfo.isPlaying,
                                 isAdmin = isUserAdmin,
@@ -709,6 +760,7 @@ fun YimlyNavigation(
             FullPlayerScreen(
                 playbackInfo = playbackInfo,
                 lyricsData = currentLyricsData,
+                favoriteSongIds = favoriteSongIds,
                 songOffsetMs = currentSongOffset,
                 lyricsConfig = lyricsConfig,
                 lyricsPositionMs = lyricsPositionMs,

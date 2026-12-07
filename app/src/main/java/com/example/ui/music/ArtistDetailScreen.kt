@@ -69,6 +69,7 @@ fun ArtistDetailScreen(
     onAddToQueue: (Song) -> Unit = {},
     onAddToNowPlaying: (Song) -> Unit = onAddToQueue,
     onAddToPlaylist: (Song) -> Unit = {},
+    favoriteSongIds: Set<String>? = null,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -214,7 +215,7 @@ fun ArtistDetailScreen(
             items(count = songs.itemCount) { index ->
                 val song = songs[index]
                 if (song != null) SongItemRow(
-                    song = song,
+                    song = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song,
                     isPlaying = isPlaying,
                     isCurrentSong = currentSong?.id == song.id,
                     onSongClick = { onSongClick(song, songs.itemSnapshotList.items) },

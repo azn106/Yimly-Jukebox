@@ -23,6 +23,7 @@ import com.example.playback.PlaybackInfo
 import com.example.notifications.DownloadNotificationManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -98,16 +99,41 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, LyricsDisplayConfig())
 
     // Music Catalog Flows
+    private val authenticatedSessionToken: Flow<String?> = authState
+        .map { if (it is AuthState.Authenticated) it.token.takeIf { token -> token.isNotBlank() } else null }
+        .distinctUntilChanged()
+
     private val catalogueSortState = MutableStateFlow("title")
     private val catalogueOrderState = MutableStateFlow("asc")
     private val catalogueRefreshVersion = MutableStateFlow(0L)
     val catalogueSort: StateFlow<String> = catalogueSortState.asStateFlow()
     val catalogueOrder: StateFlow<String> = catalogueOrderState.asStateFlow()
-    val pagedSongs = combine(catalogueSortState, catalogueOrderState, catalogueRefreshVersion) { sort, order, _ -> sort to order }
-        .flatMapLatest { (sort, order) -> musicRepository.pagedSongs(sort, order) }
+
+    val pagedSongs = combine(
+        authenticatedSessionToken,
+        catalogueSortState,
+        catalogueOrderState,
+        catalogueRefreshVersion
+    ) { token, sort, order, _ ->
+        if (token == null) null else sort to order
+    }.flatMapLatest { params ->
+        if (params == null) flowOf(androidx.paging.PagingData.empty())
+        else musicRepository.pagedSongs(params.first, params.second)
+    }.cachedIn(viewModelScope)
+
+    val pagedAlbums = combine(authenticatedSessionToken, catalogueRefreshVersion) { token, _ -> token != null }
+        .flatMapLatest { authenticated ->
+            if (!authenticated) flowOf(androidx.paging.PagingData.empty())
+            else musicRepository.pagedAlbums()
+        }
         .cachedIn(viewModelScope)
-    val pagedAlbums = musicRepository.pagedAlbums().cachedIn(viewModelScope)
-    val pagedArtists = musicRepository.pagedArtists().cachedIn(viewModelScope)
+
+    val pagedArtists = combine(authenticatedSessionToken, catalogueRefreshVersion) { token, _ -> token != null }
+        .flatMapLatest { authenticated ->
+            if (!authenticated) flowOf(androidx.paging.PagingData.empty())
+            else musicRepository.pagedArtists()
+        }
+        .cachedIn(viewModelScope)
 
     fun refreshCatalogue() {
         catalogueRefreshVersion.value = catalogueRefreshVersion.value + 1L
@@ -124,7 +150,11 @@ class MainViewModel(
     val allSongs: StateFlow<List<Song>> = musicRepository.allSongs
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val recentlyAddedSongs: StateFlow<List<Song>> = musicRepository.recentlyAddedSongs
+    val recentlyAddedSongs: StateFlow<List<Song>> = authenticatedSessionToken
+        .flatMapLatest { token ->
+            if (token == null) flowOf(emptyList())
+            else musicRepository.recentlyAddedSongs
+        }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val recentlyPlayedSongs: StateFlow<List<Song>> = musicRepository.recentlyPlayedSongs
@@ -132,6 +162,10 @@ class MainViewModel(
 
     val favoriteSongs: StateFlow<List<Song>> = musicRepository.favoriteSongs
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val favoriteSongIds: StateFlow<Set<String>> = favoriteSongs
+        .map { list -> list.mapTo(HashSet()) { it.id } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
     val allAlbums: StateFlow<List<Album>> = musicRepository.allAlbums
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -742,14 +776,12 @@ class MainViewModel(
             }
         }
         
-        // Observe auth state for automatic sync
+        // Observe auth state for automatic sync (paging flows react directly to authenticatedSessionToken)
         viewModelScope.launch {
-            authState
-                .map { if (it is AuthState.Authenticated) it.user.id else null }
-                .distinctUntilChanged()
-                .collect { userId ->
-                    if (userId != null) {
-                        syncLibrary()
+            authenticatedSessionToken
+                .collect { token ->
+                    if (token != null) {
+                        syncLibrary(refreshCatalogueOnSuccess = false)
                     }
                 }
         }
@@ -771,6 +803,7 @@ class MainViewModel(
     fun logout() {
         viewModelScope.launch {
             cancelActiveDownloads()
+            cataloguePlaybackJob?.cancelAndJoin()
             syncJob?.cancelAndJoin()
             offsetUpdateJob?.cancelAndJoin()
             try {
@@ -1086,6 +1119,60 @@ class MainViewModel(
         }
     }
 
+    private var cataloguePlaybackJob: Job? = null
+
+    fun playAllSongs() {
+        if (authState.value !is AuthState.Authenticated) return
+        cataloguePlaybackJob?.cancel()
+        cataloguePlaybackJob = viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val queue = musicRepository.getAllSongsForPlayback(
+                    sort = catalogueSortState.value,
+                    order = catalogueOrderState.value
+                )
+                val firstSong = queue.firstOrNull()
+                if (firstSong == null) {
+                    _uiMessage.value = "No tracks found in library"
+                } else {
+                    playbackClient.playSong(firstSong, queue, 0)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = "Couldn't prepare all songs for playback: ${error.message ?: "Unknown error"}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun shuffleAllSongs() {
+        if (authState.value !is AuthState.Authenticated) return
+        cataloguePlaybackJob?.cancel()
+        cataloguePlaybackJob = viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val queue = musicRepository.getAllSongsForPlayback(
+                    sort = catalogueSortState.value,
+                    order = catalogueOrderState.value
+                ).shuffled()
+                val firstSong = queue.firstOrNull()
+                if (firstSong == null) {
+                    _uiMessage.value = "No tracks found in library"
+                } else {
+                    playbackClient.playSong(firstSong, queue, 0)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = "Couldn't prepare shuffled playback: ${error.message ?: "Unknown error"}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
     private fun playCollectionQueue(song: Song, queue: List<Song>) {
         val startIndex = queue.indexOfFirst { it.id == song.id }
         if (startIndex < 0) {
@@ -1250,7 +1337,13 @@ class MainViewModel(
 
     private var syncJob: kotlinx.coroutines.Job? = null
 
-    fun syncLibrary(showResult: Boolean = false) {
+    fun onAppResumed() {
+        if (authState.value !is AuthState.Authenticated) return
+        musicRepository.refreshCatalogue()
+        syncLibrary(showResult = false, refreshCatalogueOnSuccess = false)
+    }
+
+    fun syncLibrary(showResult: Boolean = false, refreshCatalogueOnSuccess: Boolean = true) {
         if (syncJob?.isActive == true) {
             if (showResult) _uiMessage.value = "Library sync is already running"
             return
@@ -1259,7 +1352,7 @@ class MainViewModel(
             _isSyncing.value = true
             try {
                 val result = musicRepository.syncWithBackend()
-                if (result.isSuccess) refreshCatalogue()
+                if (result.isSuccess && refreshCatalogueOnSuccess) refreshCatalogue()
                 if (showResult) {
                     _uiMessage.value = if (result.isSuccess) {
                         "Library refreshed; tracks load on demand"

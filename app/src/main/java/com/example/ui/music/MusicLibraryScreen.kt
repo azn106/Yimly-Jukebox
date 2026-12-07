@@ -103,6 +103,9 @@ fun MusicLibraryScreen(
     onDeleteSong: (String) -> Unit = {},
     onDeleteLrc: (String) -> Unit = {},
     onCreatePlaylist: (String, String?, Boolean) -> Unit,
+    favoriteSongIds: Set<String>? = null,
+    onPlayAllClick: () -> Unit = {},
+    onShuffleAllClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -286,30 +289,83 @@ fun MusicLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box {
-                                    TextButton(onClick = { showSortMenu = true }) {
-                                        Text("Sort: ${when (catalogueSort) { "recent" -> "Recently added"; "duration" -> "Duration"; else -> catalogueSort.replaceFirstChar { it.uppercase() } }}", color = YimlyPink)
-                                    }
-                                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                        listOf("title" to "Title", "artist" to "Artist", "album" to "Album", "recent" to "Recently added", "duration" to "Duration").forEach { (value, label) ->
-                                            DropdownMenuItem(
-                                                text = { Text(label) },
-                                                onClick = { onCatalogueSortChange(value, catalogueOrder); showSortMenu = false }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (pagedSongs.itemCount > 0) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Button(
+                                            onClick = onPlayAllClick,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = YimlyPink,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .testTag("music_play_all_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayArrow,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
                                             )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Play All", fontWeight = FontWeight.Bold)
+                                        }
+                                        androidx.compose.material3.OutlinedButton(
+                                            onClick = onShuffleAllClick,
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = SurfaceElevatedDark,
+                                                contentColor = TextPrimaryDark
+                                            ),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceBorderDark),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .testTag("music_shuffle_all_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Shuffle,
+                                                contentDescription = null,
+                                                tint = YimlyPink,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Shuffle All", fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
-                                TextButton(onClick = { onCatalogueSortChange(catalogueSort, if (catalogueOrder == "asc") "desc" else "asc") }) {
-                                    Text(when (catalogueSort) { "recent" -> if (catalogueOrder == "asc") "Oldest ↑" else "Newest ↓"; "duration" -> if (catalogueOrder == "asc") "Shortest ↑" else "Longest ↓"; else -> if (catalogueOrder == "asc") "A–Z ↑" else "Z–A ↓" }, color = TextSecondaryDark)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box {
+                                        TextButton(onClick = { showSortMenu = true }) {
+                                            Text("Sort: ${when (catalogueSort) { "recent" -> "Recently added"; "duration" -> "Duration"; else -> catalogueSort.replaceFirstChar { it.uppercase() } }}", color = YimlyPink)
+                                        }
+                                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                            listOf("title" to "Title", "artist" to "Artist", "album" to "Album", "recent" to "Recently added", "duration" to "Duration").forEach { (value, label) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(label) },
+                                                    onClick = { onCatalogueSortChange(value, catalogueOrder); showSortMenu = false }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    TextButton(onClick = { onCatalogueSortChange(catalogueSort, if (catalogueOrder == "asc") "desc" else "asc") }) {
+                                        Text(when (catalogueSort) { "recent" -> if (catalogueOrder == "asc") "Oldest ↑" else "Newest ↓"; "duration" -> if (catalogueOrder == "asc") "Shortest ↑" else "Longest ↓"; else -> if (catalogueOrder == "asc") "A–Z ↑" else "Z–A ↓" }, color = TextSecondaryDark)
+                                    }
                                 }
                             }
                         }
-                        if (pagedSongs.itemCount == 0 && pagedSongs.loadState.refresh !is LoadState.Loading) {
+                        if (pagedSongs.itemCount == 0 && pagedSongs.loadState.refresh is LoadState.NotLoading) {
                             item {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
@@ -328,8 +384,9 @@ fun MusicLibraryScreen(
                         ) { index ->
                             val song = pagedSongs[index] ?: return@items
                             val playbackPage = pagedSongs.itemSnapshotList.items.filterNotNull()
+                            val displaySong = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song
                             SongItemRow(
-                                song = song,
+                                song = displaySong,
                                 isPlaying = isPlaying,
                                 isCurrentSong = currentSong?.id == song.id,
                                 onSongClick = { onSongClick(song, playbackPage) },
@@ -343,7 +400,11 @@ fun MusicLibraryScreen(
                             )
                         }
                         if (pagedSongs.loadState.refresh is LoadState.Loading || pagedSongs.loadState.append is LoadState.Loading) {
-                            item { androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.padding(20.dp)) }
+                            item {
+                                Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                    androidx.compose.material3.CircularProgressIndicator()
+                                }
+                            }
                         }
                         if (pagedSongs.loadState.append is LoadState.Error) {
                             item { androidx.compose.material3.TextButton(onClick = { pagedSongs.retry() }) { Text("Couldn't load more tracks. Tap to retry.", color = TextSecondaryDark) } }
@@ -360,86 +421,144 @@ fun MusicLibraryScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (pagedAlbums.itemCount == 0 && pagedAlbums.loadState.refresh !is LoadState.Loading) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 48.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        when {
+                            pagedAlbums.loadState.refresh is LoadState.Loading && pagedAlbums.itemCount == 0 -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 48.dp)
+                                            .testTag("library_albums_loading"),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        YimlyMicIcon(tint = TextSecondaryDark.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
-                                        Text(
-                                            text = "No albums found in library.",
-                                            color = TextSecondaryDark,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                                        androidx.compose.material3.CircularProgressIndicator()
                                     }
                                 }
                             }
-                        } else {
-                            items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "library-album-$index" }) { index ->
-                                val album = pagedAlbums[index] ?: return@items
-                                YimlyCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("library_album_${album.id}"),
-                                    onClick = { onAlbumClick(album) }
-                                ) {
-                                    Row(
+                            pagedAlbums.loadState.refresh is LoadState.Error && pagedAlbums.itemCount == 0 -> {
+                                item {
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(60.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(SurfaceElevatedDark),
-                                            contentAlignment = Alignment.Center
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            if (!album.artworkUrl.isNullOrBlank()) {
-                                                AsyncImage(
-                                                    model = album.artworkUrl,
-                                                    contentDescription = album.title,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
+                                            Text(
+                                                text = "Couldn't load albums.",
+                                                color = TextSecondaryDark,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            Button(
+                                                onClick = { pagedAlbums.retry() },
+                                                colors = ButtonDefaults.buttonColors(containerColor = YimlyPink, contentColor = Color.White),
+                                                modifier = Modifier.testTag("library_albums_retry_btn")
+                                            ) {
+                                                Text("Retry")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            pagedAlbums.itemCount == 0 && pagedAlbums.loadState.refresh is LoadState.NotLoading -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            YimlyMicIcon(tint = TextSecondaryDark.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
+                                            Text(
+                                                text = "No albums found in library.",
+                                                color = TextSecondaryDark,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                items(count = pagedAlbums.itemCount, key = { index -> pagedAlbums.peek(index)?.id ?: "library-album-$index" }) { index ->
+                                    val album = pagedAlbums[index] ?: return@items
+                                    YimlyCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("library_album_${album.id}"),
+                                        onClick = { onAlbumClick(album) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(60.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(SurfaceElevatedDark),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (!album.artworkUrl.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = album.artworkUrl,
+                                                        contentDescription = album.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    YimlyMicIcon(
+                                                        tint = TextSecondaryDark,
+                                                        modifier = Modifier.size(28.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(14.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = album.title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimaryDark,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
-                                            } else {
-                                                YimlyMicIcon(
-                                                    tint = TextSecondaryDark,
-                                                    modifier = Modifier.size(28.dp)
+                                                val subtitleParts = listOfNotNull(
+                                                    album.artist.takeIf { it.isNotBlank() },
+                                                    album.year?.toString()?.takeIf { it.isNotBlank() },
+                                                    album.genre?.takeIf { it.isNotBlank() },
+                                                    "${album.songCount} ${if (album.songCount == 1) "track" else "tracks"}".takeIf { album.songCount > 0 }
+                                                )
+                                                Text(
+                                                    text = if (subtitleParts.isNotEmpty()) subtitleParts.joinToString(" • ") else "Album",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = TextSecondaryDark,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.width(14.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = album.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimaryDark,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val subtitleParts = listOfNotNull(
-                                                album.artist.takeIf { it.isNotBlank() },
-                                                album.year?.toString()?.takeIf { it.isNotBlank() },
-                                                album.genre?.takeIf { it.isNotBlank() },
-                                                "${album.songCount} ${if (album.songCount == 1) "track" else "tracks"}".takeIf { album.songCount > 0 }
-                                            )
-                                            Text(
-                                                text = if (subtitleParts.isNotEmpty()) subtitleParts.joinToString(" • ") else "Album",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = TextSecondaryDark,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                    }
+                                }
+                                if (pagedAlbums.loadState.append is LoadState.Loading) {
+                                    item {
+                                        Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                            androidx.compose.material3.CircularProgressIndicator()
+                                        }
+                                    }
+                                }
+                                if (pagedAlbums.loadState.append is LoadState.Error) {
+                                    item {
+                                        TextButton(onClick = { pagedAlbums.retry() }) {
+                                            Text("Couldn't load more albums. Tap to retry.", color = TextSecondaryDark)
                                         }
                                     }
                                 }
@@ -454,88 +573,146 @@ fun MusicLibraryScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (pagedArtists.itemCount == 0 && pagedArtists.loadState.refresh !is LoadState.Loading) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 48.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        when {
+                            pagedArtists.loadState.refresh is LoadState.Loading && pagedArtists.itemCount == 0 -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 48.dp)
+                                            .testTag("library_artists_loading"),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        YimlyMicIcon(tint = TextSecondaryDark.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
-                                        Text(
-                                            text = "No artists found in library.",
-                                            color = TextSecondaryDark,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                                        androidx.compose.material3.CircularProgressIndicator()
                                     }
                                 }
                             }
-                        } else {
-                            items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "library-artist-$index" }) { index ->
-                                val artist = pagedArtists[index] ?: return@items
-                                YimlyCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("library_artist_${artist.id}"),
-                                    onClick = { onArtistClick(artist) }
-                                ) {
-                                    Row(
+                            pagedArtists.loadState.refresh is LoadState.Error && pagedArtists.itemCount == 0 -> {
+                                item {
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(CircleShape)
-                                                .background(SurfaceElevatedDark),
-                                            contentAlignment = Alignment.Center
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            if (!artist.avatarUrl.isNullOrBlank()) {
-                                                AsyncImage(
-                                                    model = artist.avatarUrl,
-                                                    contentDescription = artist.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
+                                            Text(
+                                                text = "Couldn't load artists.",
+                                                color = TextSecondaryDark,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            Button(
+                                                onClick = { pagedArtists.retry() },
+                                                colors = ButtonDefaults.buttonColors(containerColor = YimlyPink, contentColor = Color.White),
+                                                modifier = Modifier.testTag("library_artists_retry_btn")
+                                            ) {
+                                                Text("Retry")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            pagedArtists.itemCount == 0 && pagedArtists.loadState.refresh is LoadState.NotLoading -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            YimlyMicIcon(tint = TextSecondaryDark.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
+                                            Text(
+                                                text = "No artists found in library.",
+                                                color = TextSecondaryDark,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                items(count = pagedArtists.itemCount, key = { index -> pagedArtists.peek(index)?.id ?: "library-artist-$index" }) { index ->
+                                    val artist = pagedArtists[index] ?: return@items
+                                    YimlyCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("library_artist_${artist.id}"),
+                                        onClick = { onArtistClick(artist) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(CircleShape)
+                                                    .background(SurfaceElevatedDark),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (!artist.avatarUrl.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = artist.avatarUrl,
+                                                        contentDescription = artist.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    YimlyMicIcon(
+                                                        tint = TextSecondaryDark,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(14.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = artist.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimaryDark
                                                 )
-                                            } else {
-                                                YimlyMicIcon(
-                                                    tint = TextSecondaryDark,
-                                                    modifier = Modifier.size(24.dp)
+                                                val subtitleParts = mutableListOf<String>()
+                                                if (artist.genres.isNotEmpty()) {
+                                                    subtitleParts.add(artist.genres.joinToString(", "))
+                                                }
+                                                if (artist.songCount > 0) {
+                                                    subtitleParts.add("${artist.songCount} ${if (artist.songCount == 1) "track" else "tracks"}")
+                                                }
+                                                if (artist.monthlyListeners > 0L) {
+                                                    subtitleParts.add("${artist.monthlyListeners / 1_000_000}M listeners")
+                                                }
+                                                Text(
+                                                    text = if (subtitleParts.isNotEmpty()) subtitleParts.joinToString(" • ") else "Artist",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TextSecondaryDark,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.width(14.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = artist.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimaryDark
-                                            )
-                                            val subtitleParts = mutableListOf<String>()
-                                            if (artist.genres.isNotEmpty()) {
-                                                subtitleParts.add(artist.genres.joinToString(", "))
-                                            }
-                                            if (artist.songCount > 0) {
-                                                subtitleParts.add("${artist.songCount} ${if (artist.songCount == 1) "track" else "tracks"}")
-                                            }
-                                            if (artist.monthlyListeners > 0L) {
-                                                subtitleParts.add("${artist.monthlyListeners / 1_000_000}M listeners")
-                                            }
-                                            Text(
-                                                text = if (subtitleParts.isNotEmpty()) subtitleParts.joinToString(" • ") else "Artist",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondaryDark,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                    }
+                                }
+                                if (pagedArtists.loadState.append is LoadState.Loading) {
+                                    item {
+                                        Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                            androidx.compose.material3.CircularProgressIndicator()
+                                        }
+                                    }
+                                }
+                                if (pagedArtists.loadState.append is LoadState.Error) {
+                                    item {
+                                        TextButton(onClick = { pagedArtists.retry() }) {
+                                            Text("Couldn't load more artists. Tap to retry.", color = TextSecondaryDark)
                                         }
                                     }
                                 }
@@ -682,8 +859,9 @@ fun MusicLibraryScreen(
                             }
                         } else {
                             items(favoriteSongs) { song ->
+                                val displaySong = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song
                                 SongItemRow(
-                                    song = song,
+                                    song = displaySong,
                                     isPlaying = isPlaying,
                                     isCurrentSong = currentSong?.id == song.id,
                                     onSongClick = { onSongClick(song, favoriteSongs) },

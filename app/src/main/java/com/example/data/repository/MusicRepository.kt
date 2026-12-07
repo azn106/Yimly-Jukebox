@@ -120,38 +120,53 @@ class MusicRepository(
                 pageSize = 20,
                 initialLoadSize = 20,
                 prefetchDistance = 5,
-                enablePlaceholders = false,
-                maxSize = 100
+                enablePlaceholders = false
             ),
             pagingSourceFactory = { CataloguePagingSource(apiService, sort, order) }
         ).flow
 
     fun pagedSearchSongs(query: String): Flow<PagingData<Song>> =
         Pager(
-            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
-                enablePlaceholders = false, maxSize = 100),
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false
+            ),
             pagingSourceFactory = { SearchCataloguePagingSource(apiService, query) }
         ).flow
 
     fun pagedAlbums(): Flow<PagingData<Album>> =
         Pager(
-            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
-                enablePlaceholders = false, maxSize = 100),
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false
+            ),
             pagingSourceFactory = { AlbumCataloguePagingSource(apiService) }
         ).flow
 
     fun pagedArtists(): Flow<PagingData<Artist>> =
         Pager(
-            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
-                enablePlaceholders = false, maxSize = 100),
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false
+            ),
             pagingSourceFactory = { ArtistCataloguePagingSource(apiService) }
         ).flow
 
     fun pagedAlbumSongs(albumId: String): Flow<PagingData<Song>> {
         val id = albumId.toLongOrNull()
         return Pager(
-            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
-                enablePlaceholders = false, maxSize = 100),
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false
+            ),
             pagingSourceFactory = {
                 if (id == null) InvalidCataloguePagingSource()
                 else AlbumTracksPagingSource(apiService, id)
@@ -162,8 +177,12 @@ class MusicRepository(
     fun pagedArtistSongs(artistId: String): Flow<PagingData<Song>> {
         val id = artistId.toLongOrNull()
         return Pager(
-            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
-                enablePlaceholders = false, maxSize = 100),
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                prefetchDistance = 5,
+                enablePlaceholders = false
+            ),
             pagingSourceFactory = {
                 if (id == null) InvalidCataloguePagingSource()
                 else ArtistTracksPagingSource(apiService, id)
@@ -310,8 +329,15 @@ class MusicRepository(
         }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val recentlyAddedSongs: Flow<List<Song>> = catalogueRefreshVersion.flatMapLatest {
         flow {
+            val token = activeTokenProvider?.invoke()?.takeIf { it.isNotBlank() }
+                ?: preferencesManager?.authTokenFlow?.firstOrNull()?.takeIf { it.isNotBlank() }
+            if (preferencesManager != null && token.isNullOrBlank()) {
+                emit(emptyList())
+                return@flow
+            }
             try {
                 val remote = apiService.getSongs(sort = "recent", order = "desc", limit = 20).items
                     .filterNot { it.isInstrumentalTrack }
@@ -412,6 +438,15 @@ class MusicRepository(
     }
 
     /** Fetch every page only when the user starts a collection; browsing remains bounded. */
+    suspend fun getAllSongsForPlayback(
+        sort: String = "title",
+        order: String = "asc"
+    ): List<Song> {
+        return loadAllCollectionSongs { cursor ->
+            apiService.getSongs(sort = sort, order = order, limit = 500, cursor = cursor)
+        }
+    }
+
     suspend fun getAllSongsByAlbumIdForPlayback(albumId: String): List<Song> {
         val id = albumId.toLongOrNull() ?: return emptyList()
         return loadAllCollectionSongs { cursor ->
@@ -549,7 +584,11 @@ class MusicRepository(
         val normalUrl = "$baseUrl/api/songs/$numericId/audio?variant=${song.primaryAudioVariant}"
         // Resolve either the song's attached instrumental asset or a separately
         // indexed instrumental track linked by ID/title; never substitute vocals.
-        val instUrl = findInstrumentalAudioUrl(song)
+        val instUrl = if (wantInstrumental) {
+            findInstrumentalAudioUrl(song)
+        } else {
+            song.directInstrumentalAudioUrl
+        }
         if (wantInstrumental && instUrl.isNullOrBlank()) {
             throw IllegalStateException("Instrumental audio is not available for '${song.title}'")
         }

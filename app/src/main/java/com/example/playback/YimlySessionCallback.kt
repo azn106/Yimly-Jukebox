@@ -117,13 +117,19 @@ class YimlySessionCallback(
             ACTION_TOGGLE_INSTRUMENTAL -> playbackManager.toggleInstrumental()
             ACTION_SHUFFLE_PLAYLIST -> playbackManager.shuffleCurrentQueue()
             ACTION_PLAY_SONG -> {
-                val songJson = args.getString("songJson")
-                val playlistJson = args.getString("playlistJson")
+                val queueKey = args.getString("queueKey")
+                val handedOff = PlaybackQueueHandoff.take(queueKey)
                 val startIndex = args.getInt("startIndex", -1)
-                val song = songJson?.let { songAdapter.fromJson(it) }
-                val playlist = playlistJson?.let { songListAdapter.fromJson(it) } ?: song?.let { listOf(it) } ?: emptyList()
-                if (song != null) {
-                    playbackManager.playSong(song, playlist, startIndex)
+                if (handedOff != null) {
+                    playbackManager.playSong(handedOff.first, handedOff.second, startIndex)
+                } else {
+                    val songJson = args.getString("songJson")
+                    val playlistJson = args.getString("playlistJson")
+                    val song = songJson?.let { songAdapter.fromJson(it) }
+                    val playlist = playlistJson?.let { songListAdapter.fromJson(it) } ?: song?.let { listOf(it) } ?: emptyList()
+                    if (song != null) {
+                        playbackManager.playSong(song, playlist, startIndex)
+                    }
                 }
             }
             ACTION_PLAY_QUEUE_ITEM -> {
@@ -500,7 +506,7 @@ class YimlySessionCallback(
                     future.set(LibraryResult.ofItem(item, null))
                 } else {
                     android.util.Log.w("AA_DIAG", "YimlySessionCallback.onGetItem() NOT FOUND mediaId=$mediaId")
-                    future.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+                    future.set(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
                 }
             } catch (e: Throwable) {
                 android.util.Log.e("AA_DIAG", "YimlySessionCallback.onGetItem() ERROR mediaId=$mediaId: ${e.message}", e)

@@ -123,6 +123,7 @@ fun FullPlayerScreen(
     lyricsPositionMs: Long = 0L,
     onSetLyricsActive: (Boolean) -> Unit = {},
     playbackPositionFlow: StateFlow<Long>? = null,
+    favoriteSongIds: Set<String>? = null,
     modifier: Modifier = Modifier
 ) {
     val song = playbackInfo.currentSong ?: return
@@ -285,14 +286,15 @@ fun FullPlayerScreen(
                     )
                 }
 
+                val isCurrentFavorite = favoriteSongIds?.contains(song.id) ?: song.isFavorite
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier.size(48.dp).testTag("favorite_toggle_btn")
                 ) {
                     Icon(
-                        imageVector = if (song.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = if (song.isFavorite) "Remove from favorites" else "Add to favorites",
-                        tint = if (song.isFavorite) YimlyPink else TextPrimaryDark,
+                        imageVector = if (isCurrentFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (isCurrentFavorite) "Remove from favorites" else "Add to favorites",
+                        tint = if (isCurrentFavorite) YimlyPink else TextPrimaryDark,
                         modifier = Modifier.size(26.dp)
                     )
                 }

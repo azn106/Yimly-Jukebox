@@ -21,6 +21,30 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+internal object PlaybackQueueHandoff {
+    private val pendingQueues = ConcurrentHashMap<String, Pair<Song, List<Song>>>()
+
+    fun put(song: Song, playlist: List<Song>): String {
+        if (pendingQueues.size > 16) {
+            pendingQueues.clear()
+        }
+        val key = UUID.randomUUID().toString()
+        pendingQueues[key] = song to playlist
+        return key
+    }
+
+    fun take(key: String?): Pair<Song, List<Song>>? {
+        if (key.isNullOrBlank()) return null
+        return pendingQueues.remove(key)
+    }
+
+    internal fun clear() {
+        pendingQueues.clear()
+    }
+}
 
 @OptIn(UnstableApi::class)
 class PlaybackClient(
@@ -233,14 +257,22 @@ class PlaybackClient(
         controller.shuffleModeEnabled = !controller.shuffleModeEnabled
     }
 
+    internal var onDispatchPlaySong: ((Song, List<Song>, Int) -> Unit)? = null
+
     // Custom Queue Commands
     fun playSong(song: Song, playlist: List<Song> = listOf(song), startIndex: Int = -1) {
+        onDispatchPlaySong?.invoke(song, playlist, startIndex)
+        val controller = mediaController ?: return
         val bundle = Bundle().apply {
-            putString("songJson", songAdapter.toJson(song))
-            putString("playlistJson", songListAdapter.toJson(playlist))
+            if (playlist.size > 50) {
+                putString("queueKey", PlaybackQueueHandoff.put(song, playlist))
+            } else {
+                putString("songJson", songAdapter.toJson(song))
+                putString("playlistJson", songListAdapter.toJson(playlist))
+            }
             putInt("startIndex", startIndex)
         }
-        mediaController?.sendCustomCommand(
+        controller.sendCustomCommand(
             SessionCommand(YimlySessionCallback.ACTION_PLAY_SONG, Bundle.EMPTY),
             bundle
         )

@@ -215,7 +215,7 @@ data class Album(
     @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "year") val year: Int? = null,
     @Json(name = "genre") val genre: String? = null,
-    @Json(name = "song_count") val songCount: Int = 0,
+    @Json(name = "songCount") val songCount: Int = 0,
     @Json(name = "description") val description: String? = null
 ) {
     val rawArtworkUrl: String?
@@ -237,7 +237,7 @@ data class Artist(
     @Json(name = "artworkPath") val artworkPath: String? = null,
     @Json(name = "bio") val bio: String? = null,
     @Json(name = "monthly_listeners") val monthlyListeners: Long = 0L,
-    @Json(name = "song_count") val songCount: Int = 0,
+    @Json(name = "songCount") val songCount: Int = 0,
     @Json(name = "genres") val genres: List<String> = emptyList()
 ) {
     val rawArtworkUrl: String?

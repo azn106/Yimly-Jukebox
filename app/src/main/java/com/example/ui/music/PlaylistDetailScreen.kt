@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -98,6 +97,7 @@ fun PlaylistDetailScreen(
     onRevokeShare: ((String) -> Unit)? = null,
     onUpdateArtwork: ((String) -> Unit)? = null,
     isAdmin: Boolean = false,
+    favoriteSongIds: Set<String>? = null,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -222,6 +222,7 @@ fun PlaylistDetailScreen(
                                 onClick = {
                                     editName = playlist.name
                                     editDesc = playlist.description ?: ""
+                                    editIsPublic = playlist.isPublic
                                     showEditDialog = true
                                 },
                                 modifier = Modifier
@@ -400,7 +401,7 @@ fun PlaylistDetailScreen(
         } else {
             items(songs) { song ->
                 SongItemRow(
-                    song = song,
+                    song = if (favoriteSongIds != null) song.copy(isFavorite = song.id in favoriteSongIds) else song,
                     isPlaying = isPlaying,
                     isCurrentSong = currentSong?.id == song.id,
                     onSongClick = { onSongClick(song, songs) },
