@@ -791,44 +791,23 @@ class MusicRepository(
             )
         }
 
-        val externalSearch: Flow<List<com.example.data.models.ExternalTrack>> = flow {
-            emit(
-                try {
-                    resolveExternalTracks(cleanQuery)
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    Log.w("MusicRepository", "External song search failed; using local results", e)
-                    emptyList()
-                }
-            )
-        }
-
         return combine(
             rawAllSongs,
             allAlbums,
             allArtists,
             allPlaylists,
-            remoteSearch,
-            externalSearch
+            remoteSearch
         ) { args: Array<Any?> ->
             val songs = args[0] as List<Song>
             val albums = args[1] as List<Album>
             val artists = args[2] as List<Artist>
             val playlists = args[3] as List<Playlist>
             val remote = args[4] as SearchResult?
-            @Suppress("UNCHECKED_CAST")
-            val external = args[5] as List<com.example.data.models.ExternalTrack>
 
             val localMatches = songs.filter { SearchUtils.matchesSong(it, cleanQuery) }
             val allSongMatches = (localMatches + remote?.songs.orEmpty())
                 .distinctBy { it.id.trim() }
             val matchingSongs = SearchUtils.sortSongsByRelevance(allSongMatches, cleanQuery)
-
-            // Keep distinct album/edition/duration variants visible while hiding true duplicates.
-            val filteredExternal = external
-                .filterNot { ext -> matchingSongs.any { song -> isSameExternalTrack(song, ext) } }
-                .distinctBy { externalTrackIdentity(it) }
 
             val remoteArtists = remote?.artists.orEmpty()
             val remoteAlbums = remote?.albums.orEmpty()
@@ -845,7 +824,7 @@ class MusicRepository(
                 artists = matchingArtists,
                 albums = matchingAlbums,
                 playlists = matchingPlaylists,
-                externalSongs = filteredExternal
+                externalSongs = emptyList()
             )
         }
     }

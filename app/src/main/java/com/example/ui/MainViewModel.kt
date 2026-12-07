@@ -198,13 +198,40 @@ class MainViewModel(
         }
         .cachedIn(viewModelScope)
     private val submittedSearchResult = MutableStateFlow<Pair<String, SearchResult>?>(null)
+    private val externalSearchResult = MutableStateFlow<Pair<String, List<com.example.data.models.ExternalTrack>>?>(null)
+    private val _externalSearchLoading = MutableStateFlow(false)
+    val externalSearchLoading: StateFlow<Boolean> = _externalSearchLoading.asStateFlow()
+    private var externalSearchJob: Job? = null
+
     val searchResult: StateFlow<SearchResult> = combine(
         typedSearchResult,
         submittedSearchResult,
-        searchQuery
-    ) { typed, submitted, query ->
-        if (submitted?.first == query.trim()) submitted.second else typed
+        searchQuery,
+        externalSearchResult
+    ) { typed, submitted, query, external ->
+        val base = if (submitted?.first == query.trim()) submitted.second else typed
+        base.copy(externalSongs = external?.takeIf { it.first == query.trim() }?.second.orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Lazily, SearchResult())
+
+    fun searchExternalTracks(query: String) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return
+        externalSearchJob?.cancel()
+        externalSearchJob = viewModelScope.launch {
+            _externalSearchLoading.value = true
+            try {
+                val tracks = musicRepository.resolveExternalTracks(cleanQuery)
+                externalSearchResult.value = cleanQuery to tracks
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiMessage.value = error.message ?: "External search failed"
+                externalSearchResult.value = cleanQuery to emptyList()
+            } finally {
+                _externalSearchLoading.value = false
+            }
+        }
+    }
 
     fun submitFullSearch(query: String) {
         val cleanQuery = query.trim()

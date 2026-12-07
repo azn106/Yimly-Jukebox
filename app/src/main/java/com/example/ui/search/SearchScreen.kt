@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -116,6 +117,8 @@ fun SearchScreen(
     downloadProgressMap: Map<String, Int> = emptyMap(),
     downloadStatusMap: Map<String, String> = emptyMap(),
     onSearchSubmit: (String) -> Unit = {},
+    onSearchExternal: (String) -> Unit = {},
+    externalSearchLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Songs, 2 = Artists, 3 = Albums, 4 = Playlists
@@ -237,6 +240,26 @@ fun SearchScreen(
                         cursorColor = YimlyPink
                     )
                 )
+
+                if (searchQuery.trim().length >= 2) {
+                    TextButton(
+                        onClick = { onSearchExternal(searchQuery) },
+                        enabled = !externalSearchLoading,
+                        modifier = Modifier.testTag("search_external_sources_btn")
+                    ) {
+                        if (externalSearchLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = YimlyPink
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Searching download sources…")
+                        } else {
+                            Text("Search download sources")
+                        }
+                    }
+                }
 
                 // Quick Suggestion Chips
                 Spacer(modifier = Modifier.height(10.dp))
