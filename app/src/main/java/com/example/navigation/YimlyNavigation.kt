@@ -587,7 +587,7 @@ fun YimlyNavigation(
                         val albumId = backStackEntry.arguments?.getString("albumId")
                         val album = selectedAlbum?.takeIf { it.id == albumId }
                         if (album != null) {
-                            val albumSongs by viewModel.getSongsForAlbumId(album.id).collectAsState(initial = emptyList())
+                            val albumSongs = viewModel.pagedSongsForAlbumId(album.id).collectAsLazyPagingItems()
                             AlbumDetailScreen(
                                 album = album,
                                 songs = albumSongs,
@@ -612,7 +612,7 @@ fun YimlyNavigation(
                         val artistId = backStackEntry.arguments?.getString("artistId")
                         val artist = selectedArtist?.takeIf { it.id == artistId }
                         if (artist != null) {
-                            val artistSongs by viewModel.getSongsForArtistId(artist.id).collectAsState(initial = emptyList())
+                            val artistSongs = viewModel.pagedSongsForArtistId(artist.id).collectAsLazyPagingItems()
                             ArtistDetailScreen(
                                 artist = artist,
                                 songs = artistSongs,
