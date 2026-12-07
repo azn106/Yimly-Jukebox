@@ -41,11 +41,9 @@ class PreferencesManager(private val context: Context) {
             // Migrate only that known default; preserve any user-selected custom URL.
             context.dataStore.edit { preferences ->
                 val savedUrl = preferences[KEY_SERVER_URL]
-                if (
-                    savedUrl.isNullOrBlank() ||
-                    savedUrl.trimEnd('/') == LEGACY_DEFAULT_SERVER_URL.trimEnd('/')
-                ) {
-                    preferences[KEY_SERVER_URL] = DEFAULT_SERVER_URL
+                val resolvedUrl = resolveSavedServerUrl(savedUrl)
+                if (savedUrl != resolvedUrl) {
+                    preferences[KEY_SERVER_URL] = resolvedUrl
                 }
             }
             context.dataStore.data.collect { preferences ->
@@ -103,6 +101,16 @@ class PreferencesManager(private val context: Context) {
 
         private const val LEGACY_DEFAULT_SERVER_URL = "https://yimly.robinhort.link"
         const val DEFAULT_SERVER_URL = "https://yimzo.robinhort.link"
+
+        internal fun resolveSavedServerUrl(savedUrl: String?): String {
+            val clean = savedUrl?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return DEFAULT_SERVER_URL
+            return if (clean.trimEnd('/') == LEGACY_DEFAULT_SERVER_URL) {
+                DEFAULT_SERVER_URL
+            } else {
+                clean
+            }
+        }
     }
 
     val serverUrlFlow: Flow<String> = context.dataStore.data.map { preferences ->
