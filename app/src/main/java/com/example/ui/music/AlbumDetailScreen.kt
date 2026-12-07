@@ -62,6 +62,7 @@ fun AlbumDetailScreen(
     isPlaying: Boolean,
     onBack: () -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
+    onShuffleClick: () -> Unit = {},
     onToggleFavorite: (String) -> Unit,
     onPlayNext: (Song) -> Unit = {},
     onAddToQueue: (Song) -> Unit = {},
@@ -188,7 +189,7 @@ fun AlbumDetailScreen(
                     }
 
                     Button(
-                        onClick = { songs.itemSnapshotList.items.shuffled().let { loaded -> loaded.firstOrNull()?.let { onSongClick(it, loaded) } } },
+                        onClick = onShuffleClick,
                         colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevatedDark),
                         border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceBorderDark),
                         shape = RoundedCornerShape(20.dp),
