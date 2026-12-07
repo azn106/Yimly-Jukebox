@@ -32,3 +32,29 @@ class CataloguePagingSource(
 
     override fun getRefreshKey(state: PagingState<String, Song>): String? = null
 }
+
+/** Full submitted search results are paged from Yimzo; no fixed result cap. */
+class SearchCataloguePagingSource(
+    private val api: YimlyApiService,
+    private val query: String
+) : PagingSource<String, Song>() {
+    override suspend fun load(params: LoadParams<String>): LoadResult<String, Song> = try {
+        val page = api.getSongs(
+            query = query,
+            sort = "title",
+            order = "asc",
+            limit = params.loadSize.coerceIn(1, 100),
+            cursor = params.key
+        )
+        LoadResult.Page(
+            data = page.items.filterNot { it.isInstrumentalTrack },
+            prevKey = null,
+            nextKey = page.nextCursor
+        )
+    } catch (error: Exception) {
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        LoadResult.Error(error)
+    }
+
+    override fun getRefreshKey(state: PagingState<String, Song>): String? = null
+}
