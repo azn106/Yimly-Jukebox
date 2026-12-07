@@ -1120,6 +1120,10 @@ class MusicRepository(
         }
     }
 
+    /**
+     * Refresh only the small startup subsets (favourites and playlist metadata).
+     * Playlist track lists are fetched when opened, and the song catalogue is paged on demand.
+     */
     suspend fun syncWithBackend(): Result<Unit> = withContext(Dispatchers.IO) {
         // Remember-Me-off sessions live only in AuthRepository's in-memory state.
         // Resolve the active token through the same provider used by OkHttp.
