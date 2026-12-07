@@ -145,6 +145,30 @@ class MusicRepository(
             pagingSourceFactory = { ArtistCataloguePagingSource(apiService) }
         ).flow
 
+    fun pagedAlbumSongs(albumId: String): Flow<PagingData<Song>> {
+        val id = albumId.toLongOrNull()
+        return Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = {
+                if (id == null) InvalidCataloguePagingSource()
+                else AlbumTracksPagingSource(apiService, id)
+            }
+        ).flow
+    }
+
+    fun pagedArtistSongs(artistId: String): Flow<PagingData<Song>> {
+        val id = artistId.toLongOrNull()
+        return Pager(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, prefetchDistance = 5,
+                enablePlaceholders = false, maxSize = 100),
+            pagingSourceFactory = {
+                if (id == null) InvalidCataloguePagingSource()
+                else ArtistTracksPagingSource(apiService, id)
+            }
+        ).flow
+    }
+
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun networkConnectivityFlow(): Flow<Boolean> = callbackFlow {
