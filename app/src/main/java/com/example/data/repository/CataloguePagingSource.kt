@@ -107,3 +107,12 @@ class ArtistTracksPagingSource(
 
     override fun getRefreshKey(state: PagingState<String, Song>): String? = null
 }
+
+
+/** Returns an empty page for malformed IDs without issuing a malformed API request. */
+class InvalidCataloguePagingSource : PagingSource<String, Song>() {
+    override suspend fun load(params: LoadParams<String>): LoadResult<String, Song> =
+        LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+
+    override fun getRefreshKey(state: PagingState<String, Song>): String? = null
+}
