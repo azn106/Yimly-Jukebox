@@ -37,6 +37,15 @@ class PreferencesManager(private val context: Context) {
 
     init {
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            // The original Jukebox preview default pointed at the OG Yimly host.
+            // Migrate only that known default; preserve any user-selected custom URL.
+            context.dataStore.edit { preferences ->
+                val savedUrl = preferences[KEY_SERVER_URL]
+                val resolvedUrl = resolveSavedServerUrl(savedUrl)
+                if (savedUrl != resolvedUrl) {
+                    preferences[KEY_SERVER_URL] = resolvedUrl
+                }
+            }
             context.dataStore.data.collect { preferences ->
                 val token = preferences[KEY_AUTH_TOKEN]
                 val timestamp = preferences[KEY_AUTH_TIMESTAMP] ?: 0L
@@ -90,7 +99,18 @@ class PreferencesManager(private val context: Context) {
         private val KEY_LYRICS_ELRC_OFFSET = longPreferencesKey("lyrics_elrc_offset")
         private val KEY_LYRICS_ELRC_HIGHLIGHT_MODE = stringPreferencesKey("lyrics_elrc_highlight_mode")
 
-        const val DEFAULT_SERVER_URL = "https://yimly.robinhort.link"
+        private const val LEGACY_DEFAULT_SERVER_URL = "https://yimly.robinhort.link"
+        const val DEFAULT_SERVER_URL = "https://yimzo.robinhort.link"
+
+        internal fun resolveSavedServerUrl(savedUrl: String?): String {
+            val clean = savedUrl?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return DEFAULT_SERVER_URL
+            return if (clean.trimEnd('/') == LEGACY_DEFAULT_SERVER_URL) {
+                DEFAULT_SERVER_URL
+            } else {
+                clean
+            }
+        }
     }
 
     val serverUrlFlow: Flow<String> = context.dataStore.data.map { preferences ->

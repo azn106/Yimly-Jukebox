@@ -49,32 +49,32 @@ class AuthInterceptorAndStreamingTest {
 
     @Test
     fun testIsBackendUrlValidation() {
-        val configuredBase = "https://yimly.robinhort.link".toHttpUrl()
+        val configuredBase = "https://yimzo.robinhort.link".toHttpUrl()
 
         // 1. Exact match
-        val backendApiUrl = "https://yimly.robinhort.link/api/songs".toHttpUrl()
+        val backendApiUrl = "${PreferencesManager.DEFAULT_SERVER_URL}/api/songs".toHttpUrl()
         assertTrue(AuthInterceptor.isBackendUrl(backendApiUrl, configuredBase))
 
-        val backendAudioUrl = "https://yimly.robinhort.link/api/songs/123/audio?type=main".toHttpUrl()
+        val backendAudioUrl = "${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/123/audio?type=main".toHttpUrl()
         assertTrue(AuthInterceptor.isBackendUrl(backendAudioUrl, configuredBase))
 
         // 2. Lookalike hostnames MUST be rejected
-        val evilSuffix = "https://yimly.robinhort.link.evil.com/api/songs".toHttpUrl()
+        val evilSuffix = "https://yimzo.robinhort.link.evil.com/api/songs".toHttpUrl()
         assertFalse(AuthInterceptor.isBackendUrl(evilSuffix, configuredBase))
 
-        val evilSubdomain = "https://evil.yimly.robinhort.link/api/songs".toHttpUrl()
+        val evilSubdomain = "https://evil.yimzo.robinhort.link/api/songs".toHttpUrl()
         assertFalse(AuthInterceptor.isBackendUrl(evilSubdomain, configuredBase))
 
         // 3. Alternate ports MUST be rejected if base port does not match
-        val customPortUrl = "https://yimly.robinhort.link:8443/api/songs".toHttpUrl()
+        val customPortUrl = "https://yimzo.robinhort.link:8443/api/songs".toHttpUrl()
         assertFalse(AuthInterceptor.isBackendUrl(customPortUrl, configuredBase))
 
         // But accepted if base URL explicitly uses that port
-        val customBase = "https://yimly.robinhort.link:8443".toHttpUrl()
+        val customBase = "https://yimzo.robinhort.link:8443".toHttpUrl()
         assertTrue(AuthInterceptor.isBackendUrl(customPortUrl, customBase))
 
         // 4. Scheme mismatch (HTTP vs HTTPS)
-        val httpUrl = "http://yimly.robinhort.link/api/songs".toHttpUrl()
+        val httpUrl = "http://yimzo.robinhort.link/api/songs".toHttpUrl()
         assertFalse(AuthInterceptor.isBackendUrl(httpUrl, configuredBase))
 
         // 5. External CDN / S3 hosts MUST be rejected
@@ -159,7 +159,7 @@ class AuthInterceptorAndStreamingTest {
             .build()
 
         val req = Request.Builder()
-            .url("https://yimly.robinhort.link/api/songs/abc/audio")
+            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/abc/audio")
             .build()
 
         client.newCall(req).execute().close()
@@ -197,10 +197,10 @@ class AuthInterceptorAndStreamingTest {
             return captured!!
         }
 
-        val apiReq = executeWithUrl("https://yimly.robinhort.link/api/songs")
+        val apiReq = executeWithUrl("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs")
         assertEquals("application/json", apiReq.header("Accept"))
 
-        val audioReq = executeWithUrl("https://yimly.robinhort.link/api/songs/123/audio")
+        val audioReq = executeWithUrl("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs/123/audio")
         assertEquals("audio/*, */*", audioReq.header("Accept"))
     }
 
@@ -304,7 +304,7 @@ class AuthInterceptorAndStreamingTest {
 
         // Retrofit generates requests with default server URL
         val req = Request.Builder()
-            .url("https://yimly.robinhort.link/api/songs")
+            .url("${PreferencesManager.DEFAULT_SERVER_URL}/api/songs")
             .build()
 
         client.newCall(req).execute().close()
