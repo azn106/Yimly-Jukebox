@@ -590,14 +590,15 @@ fun YimlyNavigation(
                         val albumId = backStackEntry.arguments?.getString("albumId")
                         val album = selectedAlbum?.takeIf { it.id == albumId }
                         if (album != null) {
-                            val albumSongs by viewModel.getSongsForAlbumId(album.id).collectAsState(initial = emptyList())
+                            val albumSongs = viewModel.pagedSongsForAlbumId(album.id).collectAsLazyPagingItems()
                             AlbumDetailScreen(
                                 album = album,
                                 songs = albumSongs,
                                 currentSong = playbackInfo.currentSong,
                                 isPlaying = playbackInfo.isPlaying,
                                 onBack = { navController.popBackStack() },
-                                onSongClick = { song, list -> viewModel.playSong(song, list) },
+                                onSongClick = { song, _ -> viewModel.playAlbumSong(song, album.id) },
+                                onShuffleClick = { viewModel.shuffleAlbum(album.id) },
                                 onToggleFavorite = { songId -> viewModel.toggleFavorite(songId) },
                                 onPlayNext = { song -> viewModel.playNext(song) },
                                 onAddToQueue = { song -> viewModel.addToQueue(song) },
@@ -615,14 +616,15 @@ fun YimlyNavigation(
                         val artistId = backStackEntry.arguments?.getString("artistId")
                         val artist = selectedArtist?.takeIf { it.id == artistId }
                         if (artist != null) {
-                            val artistSongs by viewModel.getSongsForArtistId(artist.id).collectAsState(initial = emptyList())
+                            val artistSongs = viewModel.pagedSongsForArtistId(artist.id).collectAsLazyPagingItems()
                             ArtistDetailScreen(
                                 artist = artist,
                                 songs = artistSongs,
                                 currentSong = playbackInfo.currentSong,
                                 isPlaying = playbackInfo.isPlaying,
                                 onBack = { navController.popBackStack() },
-                                onSongClick = { song, list -> viewModel.playSong(song, list) },
+                                onSongClick = { song, _ -> viewModel.playArtistSong(song, artist.id) },
+                                onShuffleClick = { viewModel.shuffleArtist(artist.id) },
                                 onToggleFavorite = { songId -> viewModel.toggleFavorite(songId) },
                                 onPlayNext = { song -> viewModel.playNext(song) },
                                 onAddToQueue = { song -> viewModel.addToQueue(song) },
